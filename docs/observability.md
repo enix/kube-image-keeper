@@ -214,6 +214,7 @@ reconciler exports these series.
 | `kuik_check_ring_images{kind, name, registry}` | gauge | Size of the ring, `images` |
 | `kuik_registry_interval_seconds{registry, operation}` | gauge | `check.interval` (`Check`) and `copy.interval` (`Copy`) of a host, as currently loaded, and `mirror.destinationScan.interval` (`Scan`) of a destination an ImageMirror scans, gone once no mirror scans it |
 | `kuik_registry_request_interval_seconds{registry}` | gauge | `requestInterval` of a source host the reconciler reads, as currently loaded: the hosts that have the `Check` and `Copy` series above. `0` when its requests are not spaced, see [Spacing the requests](./concepts/pacing.md#spacing-the-requests) |
+| `kuik_registry_copy_windows_total{registry, result}` | counter | Copy windows of a source host, by what each was spent on, see below |
 
 The rate of [`kuik_registry_http_requests_total`](#registry-requests) on the reconciler times
 `kuik_registry_request_interval_seconds` is the share of a host's `requestInterval` ceiling in
@@ -229,6 +230,28 @@ With several clusters in one Prometheus, add the label that names the cluster to
 counts attempts, not HTTP requests: it does not give this share.
 
 Alert on a lap against its shared lap rather than on a literal: see
+[Watching the pace](./concepts/pacing.md#watching-the-pace).
+
+Every copy window of a source host counts once at most, under one `result`:
+
+| `result` | The window |
+| -------- | ---------- |
+| `Copied` | copied an image: a first copy, a re-copy, a resync or a tag written back |
+| `Failed` | started a copy that copied no image from this host: the source refused it or did not answer, even when another source then takes the image over, the destination refused it (counted on the source host of the window), or the copy outlasted `copy.timeout` |
+| `Busy` | was lost: the previous copy of the host still ran. A copy that runs over 3 intervals counts 2 `Busy` windows, then its own result when it ends |
+| `Idle` | found nothing ready to copy: nothing is queued, or every queued image waits after a failed copy |
+
+A reconciler that wakes up several intervals late (suspended, starved of CPU) starts a single
+copy for the windows it missed: the last one counts as above, each earlier one counts `Busy` when
+a copy of the host still ran at its time, even one that ended before the reconciler woke up, and
+is not counted otherwise, since nothing tells what it would have been spent on.
+
+`registry` is the source host, the same as in `kuik_registry_interval_seconds{operation="Copy"}`.
+The 4 series of a host start at 0 when it gets its first copy queue, which lowers the risk that
+`increase()` misses its first window (it still does if the first scrape already sees 1), and stay
+until the reconciler restarts: a host with nothing left to copy goes on counting `Idle` windows.
+No `Idle` window over an hour suggests the copy budget of the host is the bottleneck; `Failed` and
+`Busy` windows say why a backlog does not drain. See
 [Watching the pace](./concepts/pacing.md#watching-the-pace).
 
 ### Registry requests
