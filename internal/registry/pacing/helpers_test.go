@@ -13,6 +13,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/prometheus/client_golang/prometheus"
+	"k8s.io/utils/clock"
 	clocktesting "k8s.io/utils/clock/testing"
 
 	"github.com/enix/kube-image-keeper/internal/config"
@@ -71,12 +72,40 @@ func duration(d time.Duration) *config.Duration {
 // harness runs a scheduler on a fake clock started at origin.
 type harness struct {
 	clk *clocktesting.FakeClock
-	s   *Scheduler
+	// timers is where the scheduler of runLate arms its timers, nil for run.
+	timers *clocktesting.FakeClock
+	s      *Scheduler
+	// stop ends the scheduler before the spec does, as a process shutting down.
+	stop func()
+}
+
+// lateClock tells the time of its FakeClock and arms its timers on timers, which a spec may
+// leave behind (see oversleep).
+type lateClock struct {
+	*clocktesting.FakeClock
+	timers *clocktesting.FakeClock
+}
+
+func (c lateClock) NewTimer(d time.Duration) clock.Timer {
+	return c.timers.NewTimer(d)
 }
 
 // run starts a scheduler paced by cfg and stops it when the spec ends.
 func run(cfg *config.Config) *harness {
 	clk := clocktesting.NewFakeClock(origin)
+	return start(&harness{clk: clk}, clk, cfg)
+}
+
+// runLate starts a scheduler paced by cfg, as run does, whose timers fire late when the spec
+// oversleeps.
+func runLate(cfg *config.Config) *harness {
+	clk := clocktesting.NewFakeClock(origin)
+	timers := clocktesting.NewFakeClock(origin)
+	return start(&harness{clk: clk, timers: timers}, lateClock{FakeClock: clk, timers: timers}, cfg)
+}
+
+// start runs a scheduler paced by cfg on clk for h and stops it when the spec ends.
+func start(h *harness, clk clock.Clock, cfg *config.Config) *harness {
 	s := New(clk, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -85,11 +114,13 @@ func run(cfg *config.Config) *harness {
 		defer close(done)
 		Expect(s.Start(ctx)).To(Succeed())
 	}()
-	DeferCleanup(func() {
+	stop := func() {
 		cancel()
 		Eventually(done).Should(BeClosed())
-	})
-	return &harness{clk: clk, s: s}
+	}
+	DeferCleanup(stop)
+	h.s, h.stop = s, stop
+	return h
 }
 
 // settle waits until the scheduler waits for its next window with nothing in flight. The
@@ -106,6 +137,7 @@ func (h *harness) step(d time.Duration) {
 	GinkgoHelper()
 	Eventually(h.s.Waiting).Should(BeTrue())
 	h.clk.Step(d)
+	h.catchUp()
 }
 
 // advance moves the clock by d once the scheduler is settled, and lets it settle again.
@@ -113,7 +145,28 @@ func (h *harness) advance(d time.Duration) {
 	GinkgoHelper()
 	h.settle()
 	h.clk.Step(d)
+	h.catchUp()
 	h.settle()
+}
+
+// oversleep moves the clock of a runLate scheduler by d and leaves its timers behind, as a
+// reconciler suspended or starved of CPU: the windows due meanwhile do not open.
+func (h *harness) oversleep(d time.Duration) {
+	h.clk.Step(d)
+}
+
+// wake fires the timers of a runLate scheduler due by now, and lets it settle.
+func (h *harness) wake() {
+	GinkgoHelper()
+	h.catchUp()
+	h.settle()
+}
+
+// catchUp brings the timers of a runLate scheduler to its clock, firing those due.
+func (h *harness) catchUp() {
+	if h.timers != nil {
+		h.timers.SetTime(h.clk.Now())
+	}
 }
 
 // gauges collects the series of the metric name from c, keyed by their labels written
@@ -136,6 +189,31 @@ func gauges(c prometheus.Collector, name string) map[string]float64 {
 				labels = append(labels, l.GetName()+"="+l.GetValue())
 			}
 			series[strings.Join(labels, ",")] = m.GetGauge().GetValue()
+		}
+	}
+	return series
+}
+
+// copyWindows collects kuik_registry_copy_windows_total from the scheduler of h, keyed by
+// `<registry> <result>`.
+func (h *harness) copyWindows() map[string]float64 {
+	GinkgoHelper()
+	reg := prometheus.NewPedanticRegistry()
+	Expect(reg.Register(h.s.Collector())).To(Succeed())
+	families, err := reg.Gather()
+	Expect(err).NotTo(HaveOccurred())
+
+	series := map[string]float64{}
+	for _, f := range families {
+		if f.GetName() != "kuik_registry_copy_windows_total" {
+			continue
+		}
+		for _, m := range f.GetMetric() {
+			labels := map[string]string{}
+			for _, l := range m.GetLabel() {
+				labels[l.GetName()] = l.GetValue()
+			}
+			series[labels["registry"]+" "+labels["result"]] = m.GetCounter().GetValue()
 		}
 	}
 	return series
@@ -271,14 +349,17 @@ type fakeCopier struct {
 	held    map[string]chan struct{}
 	ended   map[string]time.Time
 	failing map[string]bool
+	// outcomes are what the copies that do not fail return, Copied when unset.
+	outcomes map[string]CopyOutcome
 }
 
 func newCopier(h *harness) *fakeCopier {
 	return &fakeCopier{
-		clk:     h.clk,
-		held:    map[string]chan struct{}{},
-		ended:   map[string]time.Time{},
-		failing: map[string]bool{},
+		clk:      h.clk,
+		held:     map[string]chan struct{}{},
+		ended:    map[string]time.Time{},
+		failing:  map[string]bool{},
+		outcomes: map[string]CopyOutcome{},
 	}
 }
 
@@ -322,10 +403,17 @@ func (f *fakeCopier) times(ref string) []time.Time {
 	return times
 }
 
-func (f *fakeCopier) Copy(ctx context.Context, ref string) error {
+// answer makes every copy of ref return outcome without an error, in place of Copied.
+func (f *fakeCopier) answer(ref string, outcome CopyOutcome) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.outcomes[ref] = outcome
+}
+
+func (f *fakeCopier) Copy(ctx context.Context, ref string) (CopyOutcome, error) {
 	f.mu.Lock()
 	f.copies = append(f.copies, visit{Ref: ref, At: f.clk.Now()})
-	held, failing := f.held[ref], f.failing[ref]
+	held, failing, outcome := f.held[ref], f.failing[ref], f.outcomes[ref]
 	f.mu.Unlock()
 
 	if held != nil {
@@ -335,13 +423,13 @@ func (f *fakeCopier) Copy(ctx context.Context, ref string) error {
 			f.mu.Lock()
 			f.ended[ref] = f.clk.Now()
 			f.mu.Unlock()
-			return ctx.Err()
+			return outcome, ctx.Err()
 		}
 	}
 	if failing {
-		return errors.New("copy failed")
+		return outcome, errors.New("copy failed")
 	}
-	return nil
+	return outcome, nil
 }
 
 // visits returns the copies received so far.
