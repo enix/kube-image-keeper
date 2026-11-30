@@ -107,7 +107,8 @@ series: the API server admits the pod unchanged and is the only one to count it.
 metrics, under the name of the webhook:
 `apiserver_admission_webhook_fail_open_count{name="pods.kuik.enix.io"}` counts the calls that
 failed and were ignored, `apiserver_admission_webhook_request_total` with the same `name`
-counts every call, by `code`.
+counts every call, by `code`, and `apiserver_admission_webhook_admission_duration_seconds` times
+them, network and TLS included.
 
 ### Routing aggregates
 
@@ -378,6 +379,12 @@ The `description` of each alert says what happened and what to do.
 | `KuikWebhookLatencyHigh` | `controller` | `critical` | `webhookLatencyP99Seconds: 1` |
 | `KuikReconcileErrors` | `controller` | `warning` | |
 | `KuikWorkqueueBacklog` | `controller` | `warning` | `workqueueBacklogSeconds: 300` |
+| `KuikWebhookFailingOpen` | `apiserver` | `warning` | |
+| `KuikWebhookCallLatencyHigh` | `apiserver` | `warning` | `webhookLatencyP99Seconds: 1` |
+
+The `apiserver` group is off by default: it reads the metrics of the API server about the calls
+to the webhook, which only exist when Prometheus scrapes the API server, as kube-prometheus-stack
+does. Turn it on with `monitoring.alerts.groups.apiserver: true`.
 
 ## Dashboard
 
