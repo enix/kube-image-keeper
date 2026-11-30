@@ -421,7 +421,8 @@ carrying a description of what it shows and what it cannot:
   at, the copy budget.
 - **Processes**: the webhook admission latency over the time range, the calls of the API server
   to the webhook by code (read from the API server's own metrics), the reconcile errors and
-  workqueues, the secret syncer applies, the status lists, fullest first.
+  workqueues, the secret syncer applies, the status lists, fullest first, the rejected reloads
+  of the global config and whether each process runs it as mounted.
 
 The variables, in order: `datasource`, `cluster` (one cluster at a time; a single-cluster
 Prometheus without the label offers one empty value, which matches its series), `kind`,
