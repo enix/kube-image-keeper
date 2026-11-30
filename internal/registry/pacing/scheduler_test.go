@@ -2,6 +2,7 @@ package pacing
 
 import (
 	"maps"
+	"slices"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -401,6 +402,49 @@ var _ = Describe("Scheduler", func() {
 
 			Expect(monitors.refs()).To(Equal([]string{imageA}))
 			Expect(drift.refs()).To(Equal([]string{imageA}))
+		})
+
+		It("keeps a response under the identity its check read, not the one its window computed", func() {
+			h.s.SetRing(monitor, dockerHub, []string{imageB, imageC}, kuikv1alpha1.RegistryCheck{}, monitors.withIdentity("anonymous"))
+			h.s.SetRing(mirror, dockerHub, []string{imageB, images[3]}, kuikv1alpha1.RegistryCheck{Cursor: imageB}, drift.withIdentity("team-secret"))
+			monitors.hold(imageB)
+			h.step(time.Minute)
+			Eventually(monitors.visits).Should(HaveLen(1))
+			// A reconcile gives the monitor the pull secret of the mirror while B is read.
+			monitors.withIdentity("team-secret")
+			monitors.release(imageB)
+			Eventually(func() []Response { return monitors.responses(imageB) }).Should(HaveLen(1))
+			windows(3)
+
+			Expect(drift.refs()).To(Equal([]string{images[3]}))
+			Expect(drift.responses(imageB)).To(Equal([]Response{answer(imageB)}))
+		})
+
+		cached := func() []cacheKey {
+			h.s.mu.Lock()
+			defer h.s.mu.Unlock()
+			return slices.Collect(maps.Keys(h.s.hosts[dockerHub].cache))
+		}
+
+		It("drops the response of an identity no ring tracking the image can reuse any more", func() {
+			h.s.SetRing(monitor, dockerHub, []string{imageA}, kuikv1alpha1.RegistryCheck{}, monitors.withIdentity("ci/pull"))
+			windows(1)
+			// The namespace of the pod declaring A was replaced.
+			monitors.withIdentity("preview/pull")
+			windows(1)
+
+			Expect(cached()).To(ConsistOf(cacheKey{ref: imageA, identity: "preview/pull"}))
+		})
+
+		It("keeps the response of an identity a ring tracking the image has not seen yet", func() {
+			h.s.SetRing(monitor, dockerHub, []string{imageA}, kuikv1alpha1.RegistryCheck{}, monitors.withIdentity("team-secret"))
+			h.s.SetRing(mirror, dockerHub, []string{imageA, imageB}, kuikv1alpha1.RegistryCheck{Cursor: imageA}, drift.withIdentity("team-secret"))
+			windows(2)
+			monitors.withIdentity("anonymous")
+			windows(2)
+
+			Expect(drift.refs()).To(Equal([]string{imageB}))
+			Expect(drift.responses(imageA)).To(Equal([]Response{answer(imageA)}))
 		})
 
 		It("spends a window on an image whose cached response is older than this ring's last visit of it", func() {

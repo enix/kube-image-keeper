@@ -38,8 +38,10 @@ type Response struct {
 // Checker reads the references of one ring on behalf of the resource that owns it.
 type Checker interface {
 	// Check reads ref from its registry. ctx carries the check timeout of the host. An empty
-	// Response, neither a result nor an error, is no verdict: the cache never keeps it.
-	Check(ctx context.Context, ref string) Response
+	// Response, neither a result nor an error, is no verdict: the cache never keeps it. The
+	// identity is that of the inputs Check read, which may have changed since Identity: the
+	// cache keeps the response under it.
+	Check(ctx context.Context, ref string) (Response, string)
 	// Identity names what Check would send for ref: its transport and its credentials, without
 	// reading any of them. The verdict cache hands a response only to rings of the same
 	// identity.
@@ -658,7 +660,7 @@ func (s *Scheduler) deliver(c Checker, ref string, r Response) {
 func (s *Scheduler) check(h *host, c Checker, key cacheKey, at time.Time, timeout time.Duration) {
 	ref := key.ref
 	ctx, cancel := s.bounded(timeout)
-	r := c.Check(ctx, ref)
+	r, _ := c.Check(ctx, ref)
 	cancel()
 
 	s.mu.Lock()
