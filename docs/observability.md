@@ -419,8 +419,9 @@ carrying a description of what it shows and what it cannot:
   each ring's last lap and lap in progress against the longest the rings sharing its host allow;
   its size and last lap side by side, the intervals and the `requestInterval` each host is read
   at, the copy budget.
-- **Processes**: the webhook admission latency over the time range and codes, the reconcile
-  errors and workqueues, the secret syncer applies, the status lists, fullest first.
+- **Processes**: the webhook admission latency over the time range, the calls of the API server
+  to the webhook by code (read from the API server's own metrics), the reconcile errors and
+  workqueues, the secret syncer applies, the status lists, fullest first.
 
 The variables, in order: `datasource`, `cluster` (one cluster at a time; a single-cluster
 Prometheus without the label offers one empty value, which matches its series), `kind`,
@@ -439,7 +440,8 @@ A Prometheus that holds several clusters under labels of its own gets them as dr
 to every query and to the `label_values` of every variable after `cluster`, and the `cluster`
 variable itself becomes `label_values(kuik_build_info{<extraMatchers>}, cluster)`, so each
 dropdown offers the values of the team selected before it. The extra variables are never
-patched: write their query in full.
+patched: write their query in full. The Rate and codes panel reads series of the API server: a
+matcher on a label only the kuik targets carry leaves it empty.
 
 ```yaml
 monitoring:

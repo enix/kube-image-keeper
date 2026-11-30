@@ -8057,7 +8057,7 @@
         "spec": {
           "id": 57,
           "title": "Rate and codes",
-          "description": "Admission requests per second, by HTTP code. Anything but 200 is a failed admission: the webhook fails open, so the pod is created without routing.",
+          "description": "Calls of the API server to the kuik webhook per second, by HTTP code and rejected, as the API server counts them: it also counts the calls the webhook never answered (a timeout, a TLS error, no replica), which the webhook's own metrics miss. Anything but 200 is a failed call: the webhook fails open, so the pod is created without routing.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -8074,9 +8074,9 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "sum without (instance, pod, endpoint, container, service, webhook) (rate(controller_runtime_webhook_requests_total{cluster=\"$cluster\", job=~\"$job\"}[$__rate_interval]))",
+                        "expr": "sum without (instance, pod, endpoint, container, service, operation) (rate(apiserver_admission_webhook_request_total{cluster=\"$cluster\", name=\"pods.kuik.enix.io\"}[$__rate_interval]))",
                         "instant": false,
-                        "legendFormat": "{{code}}",
+                        "legendFormat": "{{code}}, rejected {{rejected}}",
                         "range": true
                       }
                     },
@@ -8154,7 +8154,7 @@
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
-                      "mode": "normal"
+                      "mode": "none"
                     },
                     "thresholdsStyle": {
                       "mode": "off"
