@@ -11,7 +11,10 @@
 # - read a gauge through max without (target labels), so a pod replacement keeps the for timer;
 # - restrict controller-runtime series to kuik with `and on (cluster, instance) kuik_build_info`;
 # - summary is a fixed sentence, description carries the labels and the action
-#   (https://monitoring.mixins.dev/#guidelines-for-alert-names-labels-and-annotations).
+#   (https://monitoring.mixins.dev/#guidelines-for-alert-names-labels-and-annotations);
+# - read the unavailable origins and alternatives with state!="retained", aggregated without
+#   state: a private retained image fails as Unauthorized once its pods are gone, though nothing
+#   is broken, and running and standby are one image changing state.
 groups:
   - name: kuik.process
     rules:
@@ -82,7 +85,9 @@ groups:
       - alert: KuikManyOriginsUnavailable
         expr: >-
           count without (image, reason) (
-            max without (instance, pod, endpoint, container, service) (kuik_image_origin_unavailable)
+            max without (instance, pod, endpoint, container, service, state) (
+              kuik_image_origin_unavailable{state!="retained"}
+            )
           ) > 10
         for: 30m
         labels:
@@ -95,8 +100,8 @@ groups:
             status.unavailableImages gives the reason of each one.
       - alert: KuikAlternativeUnauthorized
         expr: >-
-          max without (instance, pod, endpoint, container, service) (
-            kuik_image_alternative_unavailable{reason="Unauthorized"}
+          max without (instance, pod, endpoint, container, service, state) (
+            kuik_image_alternative_unavailable{reason="Unauthorized", state!="retained"}
           ) == 1
         for: 15m
         labels:
@@ -317,8 +322,8 @@ groups:
       - alert: KuikRegistryUnauthorized
         expr: >-
           count without (image) (
-            max without (instance, pod, endpoint, container, service, kind, name) (
-              kuik_image_origin_unavailable{reason="Unauthorized"}
+            max without (instance, pod, endpoint, container, service, kind, name, state) (
+              kuik_image_origin_unavailable{reason="Unauthorized", state!="retained"}
             )
           ) > 0
         for: 15m

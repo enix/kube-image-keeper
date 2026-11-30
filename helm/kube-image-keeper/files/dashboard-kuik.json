@@ -1577,7 +1577,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "label_replace(max by (kind, name, reason) (kuik_resource_not_ready{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"not ready\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry, reason) (kuik_image_origin_unavailable{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"unavailable origins\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry, derived_from, via, reason) (kuik_image_alternative_unavailable{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"unusable alternatives\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry, reason) (kuik_image_copy_failed{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"failed copies\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry) (kuik_image_drifted{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", kind=\"ImageMirror\"}), \"family\", \"copy drift\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry) (kuik_alternatives_exhausted_pods{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"candidates exhausted\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry) (kuik_fallback_active_pods{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"active fallbacks\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry) (kuik_rewrite_conceded_pods{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"conceded rewrites\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry) (kuik_rewrite_stale_pods{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"stale rewrites\", \"\", \"\")",
+                        "expr": "label_replace(max by (kind, name, reason) (kuik_resource_not_ready{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"not ready\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry, reason) (kuik_image_origin_unavailable{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\"}), \"family\", \"unavailable origins\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry, derived_from, via, reason) (kuik_image_alternative_unavailable{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\"}), \"family\", \"unusable alternatives\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry, reason) (kuik_image_copy_failed{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"failed copies\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry) (kuik_image_drifted{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", kind=\"ImageMirror\"}), \"family\", \"copy drift\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry) (kuik_alternatives_exhausted_pods{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"candidates exhausted\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry) (kuik_fallback_active_pods{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"active fallbacks\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry) (kuik_rewrite_conceded_pods{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"conceded rewrites\", \"\", \"\")\nor label_replace(max by (kind, name, image, registry) (kuik_rewrite_stale_pods{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\"}), \"family\", \"stale rewrites\", \"\", \"\")",
                         "format": "table",
                         "instant": true,
                         "legendFormat": "__auto",
@@ -6035,7 +6035,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "max by (kind, name, image, registry, reason) (kuik_image_origin_unavailable{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", registry=~\"$registry\", reason=~\"$reason\"})",
+                        "expr": "max by (kind, name, image, registry, reason) (kuik_image_origin_unavailable{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", registry=~\"$registry\", reason=~\"$reason\"})",
                         "format": "table",
                         "instant": true,
                         "legendFormat": "__auto",
@@ -6203,7 +6203,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "max by (kind, name, image, registry, derived_from, via, reason) (kuik_image_alternative_unavailable{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", registry=~\"$registry\", reason=~\"$reason\"})",
+                        "expr": "max by (kind, name, image, registry, derived_from, via, reason) (kuik_image_alternative_unavailable{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", registry=~\"$registry\", reason=~\"$reason\"})",
                         "format": "table",
                         "instant": true,
                         "legendFormat": "__auto",
@@ -10519,6 +10519,48 @@
               "qryType": 5,
               "query": "label_values(kuik_image_origin_unavailable{cluster=\"$cluster\"}, reason)",
               "refId": "reason"
+            }
+          },
+          "regex": "",
+          "regexApplyTo": "value",
+          "sort": "alphabeticalAsc",
+          "options": [],
+          "multi": true,
+          "includeAll": true,
+          "allValue": ".*",
+          "allowCustomValue": false
+        }
+      },
+      {
+        "kind": "QueryVariable",
+        "spec": {
+          "name": "state",
+          "current": {
+            "text": [
+              "running",
+              "standby"
+            ],
+            "value": [
+              "running",
+              "standby"
+            ]
+          },
+          "label": "State",
+          "description": "What the cluster does with an unavailable origin or alternative. Retained images are left out by default: no pod declares them any more, and a private one fails as Unauthorized once its pods are gone with their pull secrets.",
+          "hide": "dontHide",
+          "refresh": "onTimeRangeChanged",
+          "skipUrlSync": false,
+          "query": {
+            "kind": "DataQuery",
+            "group": "prometheus",
+            "version": "v0",
+            "datasource": {
+              "name": "$datasource"
+            },
+            "spec": {
+              "qryType": 5,
+              "query": "label_values(kuik_images_tracked{cluster=\"$cluster\"}, state)",
+              "refId": "state"
             }
           },
           "regex": "",
