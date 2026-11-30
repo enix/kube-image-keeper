@@ -6393,7 +6393,7 @@
         "spec": {
           "id": 48,
           "title": "Rings",
-          "description": "One row per registry: its check interval, how many rings share it, their images and the worst of their ratios. Unfold a registry for its rings, one per resource checking images there. The rings of a host take its check windows in turn: the shared lap, images × rings on the host × check interval, is the longest a lap takes without lost windows. Up to 100 % of it the ring keeps pace, above it the ring lost windows; a lap in progress past 300 % is a stuck ring.",
+          "description": "One row per registry: its check interval, its request interval (requestInterval, - when its requests are not spaced), how many rings share it, their images and the worst of their ratios. Unfold a registry for its rings, one per resource checking images there. The rings of a host take its check windows in turn: the shared lap, images × rings on the host × check interval, is the longest a lap takes without lost windows. Up to 100 % of it the ring keeps pace, above it the ring lost windows; a lap in progress past 300 % is a stuck ring.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -6574,6 +6574,28 @@
                     "refId": "I",
                     "hidden": false
                   }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "$datasource"
+                      },
+                      "spec": {
+                        "expr": "max by (kind, name, registry) (kuik_check_ring_images{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", registry=~\"$registry\"}) * 0 + on (registry) group_left max by (registry) (kuik_registry_request_interval_seconds{cluster=\"$cluster\", registry=~\"$registry\"})",
+                        "format": "table",
+                        "instant": true,
+                        "legendFormat": "__auto",
+                        "range": false
+                      }
+                    },
+                    "refId": "J",
+                    "hidden": false
+                  }
                 }
               ],
               "transformations": [
@@ -6595,15 +6617,16 @@
                       "indexByName": {
                         "registry": 0,
                         "Value #B": 1,
-                        "Value #H": 2,
-                        "kind": 3,
-                        "name": 4,
-                        "Value #A": 5,
-                        "Value #I": 6,
-                        "Value #D": 7,
-                        "Value #E": 8,
-                        "Value #F": 9,
-                        "Value #G": 10
+                        "Value #J": 2,
+                        "Value #H": 3,
+                        "kind": 4,
+                        "name": 5,
+                        "Value #A": 6,
+                        "Value #I": 7,
+                        "Value #D": 8,
+                        "Value #E": 9,
+                        "Value #F": 10,
+                        "Value #G": 11
                       },
                       "renameByName": {
                         "Value #A": "images",
@@ -6613,7 +6636,8 @@
                         "Value #F": "current lap",
                         "Value #G": "current / shared lap",
                         "Value #H": "rings on host",
-                        "Value #I": "shared lap"
+                        "Value #I": "shared lap",
+                        "Value #J": "request interval"
                       }
                     }
                   }
@@ -6652,6 +6676,14 @@
                           "matcher": {
                             "id": "byName",
                             "options": "check interval"
+                          },
+                          "operation": "groupby",
+                          "aggregations": []
+                        },
+                        {
+                          "matcher": {
+                            "id": "byName",
+                            "options": "request interval"
                           },
                           "operation": "groupby",
                           "aggregations": []
@@ -6777,6 +6809,28 @@
                       {
                         "id": "unit",
                         "value": "short"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "request interval"
+                    },
+                    "properties": [
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "value",
+                            "options": {
+                              "0": {
+                                "text": "-",
+                                "index": 0
+                              }
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
@@ -7305,7 +7359,7 @@
         "spec": {
           "id": 52,
           "title": "Configured intervals",
-          "description": "Intervals loaded from the global config. Check and Copy, per source registry: one request per window. Scan, per mirror destination: the period of the self-check pass (mirror.destinationScan.interval).",
+          "description": "Intervals loaded from the global config. Check and Copy, per source registry: one request per window. Request, per source registry: requestInterval, the least time between two requests of any operation, empty when unset. Scan, per mirror destination: the period of the self-check pass (mirror.destinationScan.interval).",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -7322,7 +7376,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "max by (registry, operation) (kuik_registry_interval_seconds{cluster=\"$cluster\", registry=~\"$registry\"})",
+                        "expr": "max by (registry, operation) (kuik_registry_interval_seconds{cluster=\"$cluster\", registry=~\"$registry\"}) or label_replace(max by (registry) (kuik_registry_request_interval_seconds{cluster=\"$cluster\", registry=~\"$registry\"} > 0), \"operation\", \"Request\", \"\", \"\")",
                         "format": "table",
                         "instant": true,
                         "legendFormat": "__auto",
@@ -7356,7 +7410,8 @@
                       "indexByName": {
                         "Check": 1,
                         "Copy": 2,
-                        "Scan": 3,
+                        "Request": 3,
+                        "Scan": 4,
                         "registry\\operation": 0
                       },
                       "renameByName": {

@@ -296,7 +296,8 @@ groups:
           summary: A registry rate-limits kuik.
           description: >-
             {{ $labels.registry }} rate-limits the {{ $labels.operation }} requests of kuik.
-            Lengthen the matching interval of the host, or authenticate for a larger quota.
+            Lengthen the matching interval of the host or its requestInterval, or authenticate for
+            a larger quota.
       - alert: KuikRegistryUnreachable
         expr: >-
           sum without (instance, pod, endpoint, container, service, job, operation, result) (
