@@ -338,16 +338,16 @@ func pullSecretsIdentity(pods ...*corev1.Pod) string {
 // all": an origin has no entry auth, so the pull secrets of every pod declaring it, the most
 // specific fallbackAuth entry, then anonymous when none applies. A fallbackAuth Secret that
 // cannot be read is skipped, as the kubelet skips a missing pull secret, and reported.
-func (c monitorChecker) Check(ctx context.Context, ref string) pacing.Response {
+func (c monitorChecker) Check(ctx context.Context, ref string) (pacing.Response, string) {
 	memory := c.r.monitor(c.name)
 	if memory == nil {
 		// The monitor was deleted while its window opened: no verdict, which the cache
 		// never hands to another ring.
-		return pacing.Response{}
+		return pacing.Response{}, ""
 	}
 	parsed, err := imagepath.Parse(ref)
 	if err != nil {
-		return pacing.Response{Err: err}
+		return pacing.Response{Err: err}, ""
 	}
 	pods, isOrigin, insecureOrigin, sources := memory.checkInputs(ref)
 
@@ -435,7 +435,7 @@ func (c monitorChecker) Check(ctx context.Context, ref string) pacing.Response {
 	memory.mu.Lock()
 	memory.anonymous[ref] = sent == 0 && !covered
 	memory.mu.Unlock()
-	return pacing.Response{Result: result, Err: err}
+	return pacing.Response{Result: result, Err: err}, ""
 }
 
 // Checked records the verdict of ref: available when it answered, unavailable with the

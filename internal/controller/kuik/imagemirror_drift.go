@@ -93,7 +93,7 @@ func (c driftChecker) Identity(ref string) string {
 }
 
 // Check reads the upstream tag ref with the credentials a node would pull it with.
-func (c driftChecker) Check(ctx context.Context, ref string) pacing.Response {
+func (c driftChecker) Check(ctx context.Context, ref string) (pacing.Response, string) {
 	st := c.r.state(c.name)
 	st.mu.Lock()
 	pod := st.declaring[ref]
@@ -102,10 +102,10 @@ func (c driftChecker) Check(ctx context.Context, ref string) pacing.Response {
 	st.mu.Unlock()
 	endpoint, err := c.r.sourceEndpoint(ctx, routing.Candidate{Reference: ref, Config: config}, pod)
 	if err != nil {
-		return pacing.Response{Err: err}
+		return pacing.Response{Err: err}, ""
 	}
 	result, err := c.r.registry.Check(ctx, endpoint)
-	return pacing.Response{Result: result, Err: err}
+	return pacing.Response{Result: result, Err: err}, ""
 }
 
 // Checked compares the upstream digest of ref with the copy: a moved one is drift, which Sync

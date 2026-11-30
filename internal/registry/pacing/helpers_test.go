@@ -197,7 +197,14 @@ func (f *fakeChecker) release(ref string) {
 	delete(f.held, ref)
 }
 
-func (f *fakeChecker) Check(ctx context.Context, ref string) Response {
+// Check answers with the identity set when it ends, as a checker reading its inputs while
+// it runs.
+func (f *fakeChecker) Check(ctx context.Context, ref string) (Response, string) {
+	r := f.check(ctx, ref)
+	return r, f.Identity(ref)
+}
+
+func (f *fakeChecker) check(ctx context.Context, ref string) Response {
 	f.mu.Lock()
 	f.checks = append(f.checks, visit{Ref: ref, At: f.clk.Now()})
 	held := f.held[ref]
