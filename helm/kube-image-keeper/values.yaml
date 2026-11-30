@@ -441,7 +441,9 @@ monitoring:
     additionalRuleLabels: {}
     # -- Annotations added to every alert
     additionalRuleAnnotations: {}
-    # -- Rule groups to render, one key per group: `false` drops the group and its alerts
+    # -- Rule groups to render, one key per group: `false` drops the group and its alerts.
+    # `apiserver` reads the metrics of the API server about the kuik webhook: off by default,
+    # turn it on when Prometheus scrapes the API server
     groups:
       process: true
       routing: true
@@ -452,6 +454,7 @@ monitoring:
       status: true
       secrets: true
       controller: true
+      apiserver: false
     # -- Labels added to the alerts of one group, over additionalRuleLabels, e.g.
     # `mirror: { team: storage }`
     additionalRuleGroupLabels: {}
@@ -481,7 +484,8 @@ monitoring:
       # -- KuikMirrorSelfCheckStale: time since the last whole destination pass of a mirror, in
       # multiples of `mirror.destinationScan.interval` of the global config
       mirrorSelfCheckStaleIntervals: 3
-      # -- KuikWebhookLatencyHigh: p99 of the admission latency of the webhook, in seconds
+      # -- KuikWebhookLatencyHigh and KuikWebhookCallLatencyHigh: p99 of the admission latency
+      # of the webhook, in seconds, as the webhook and as the API server measure it
       webhookLatencyP99Seconds: 1
       # -- KuikWorkqueueBacklog: seconds an item of a reconciler workqueue may stay in progress
       workqueueBacklogSeconds: 300

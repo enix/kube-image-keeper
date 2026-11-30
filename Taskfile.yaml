@@ -173,7 +173,7 @@ tasks:
       - go run ./hack/valuescheck {{.CHART}}/values.yaml
 
   lint-rules:
-    desc: Check the syntax of the Prometheus alerts and recording rules with promtool, on the rules the chart renders with its default values (needs helm)
+    desc: Check the syntax of the Prometheus alerts and recording rules with promtool, on the rules the chart renders with its default values and every group on (needs helm)
     deps: [tools:promtool]
     cmds:
       # The groups of the rendered PrometheusRule, unindented, are a Prometheus rule file.
@@ -181,7 +181,7 @@ tasks:
         set -e
         dir=$(mktemp -d)
         trap 'rm -rf "$dir"' EXIT
-        helm template {{.RELEASE}} {{.CHART}} --set monitoring.alerts.enabled=true --show-only templates/prometheusrule.yaml > "$dir/prometheusrule.yaml"
+        helm template {{.RELEASE}} {{.CHART}} --set monitoring.alerts.enabled=true --set monitoring.alerts.groups.apiserver=true --show-only templates/prometheusrule.yaml > "$dir/prometheusrule.yaml"
         sed -e '1,/^spec:$/d' -e 's/^  //' "$dir/prometheusrule.yaml" > "$dir/rules.yaml"
         {{.LOCALBIN}}/promtool check rules "$dir/rules.yaml"
 

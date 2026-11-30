@@ -21,6 +21,7 @@ No capabilities check: the opt-in is explicit, a cluster without the CRD fails a
       "KuikMirrorOrphanTagsGrowing" "orphanTagsGrowing"
       "KuikMirrorManyOrphanDeletions" "manyOrphanDeletions"
       "KuikWebhookLatencyHigh" "webhookLatencyP99Seconds"
+      "KuikWebhookCallLatencyHigh" "webhookLatencyP99Seconds"
       "KuikWorkqueueBacklog" "workqueueBacklogSeconds" }}
 {{- $thresholdPattern := "> *[0-9.eE+]+$" }}
 {{- /* The alerts whose `group_left <number> *` a threshold replaces: a multiple of an interval kuik exports. */}}

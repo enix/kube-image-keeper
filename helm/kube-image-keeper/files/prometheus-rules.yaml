@@ -446,3 +446,39 @@ groups:
             The {{ $labels.name }} workqueue has an item in progress for
             {{ $value | humanizeDuration }}, usually on a registry that does not answer. Find the
             resource in the reconciler logs and check the registries it reads.
+  # The calls of the API server to the kuik webhook, read from the metrics of the API server: they
+  # also count the calls the webhook never answered. Off by default (monitoring.alerts.groups),
+  # since Prometheus must scrape the API server. pods.kuik.enix.io is the name of the webhook.
+  - name: kuik.apiserver
+    rules:
+      # A single failed call, during a rollout, stays under the for.
+      - alert: KuikWebhookFailingOpen
+        expr: >-
+          sum without (instance, pod, endpoint, container, service) (
+            rate(apiserver_admission_webhook_fail_open_count{name="pods.kuik.enix.io"}[10m])
+          ) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: The API server admits pods without the kuik webhook.
+          description: >-
+            The API server fails to call the kuik webhook and admits pods unchanged: they are not
+            routed. Check that the webhook pods are Ready, their Service, the network path from the
+            API server and the serving certificate.
+      - alert: KuikWebhookCallLatencyHigh
+        expr: >-
+          histogram_quantile(0.99,
+            sum without (instance, pod, endpoint, container, service, operation, rejected) (
+              rate(apiserver_admission_webhook_admission_duration_seconds_bucket{name="pods.kuik.enix.io"}[5m])
+            )
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The API server waits long for the kuik webhook.
+          description: >-
+            The API server waits {{ $value | humanizeDuration }} at p99 for the kuik webhook, network
+            and TLS included, and every pod creation slows down with it. Without
+            KuikWebhookLatencyHigh, the time is lost between the API server and the webhook pods.
