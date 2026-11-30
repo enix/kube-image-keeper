@@ -417,7 +417,8 @@ carrying a description of what it shows and what it cannot:
 - **Pacing**: whether the configured pace of each registry keeps up, see
   [Registry pacing](./concepts/pacing.md): one row per registry, unfolding into its rings, with
   each ring's last lap and lap in progress against the longest the rings sharing its host allow;
-  its size and last lap side by side, the intervals each host is read at, the copy budget.
+  its size and last lap side by side, the intervals and the `requestInterval` each host is read
+  at, the copy budget.
 - **Processes**: the webhook admission latency over the time range and codes, the reconcile
   errors and workqueues, the secret syncer applies, the status lists, fullest first.
 
