@@ -627,10 +627,7 @@ func (s *Scheduler) openCheck(h *host, now time.Time) {
 		if len(r.refs) == 0 {
 			continue
 		}
-		known, visited := r.visits[r.peek()]
-		if !visited {
-			known = r.created
-		}
+		known := r.known(r.peek())
 		ref := r.take(now)
 		key := cacheKey{ref: ref, identity: r.checker.Identity(ref)}
 		if c, ok := h.cache[key]; ok && c.at.After(known) {
@@ -639,9 +636,17 @@ func (s *Scheduler) openCheck(h *host, now time.Time) {
 		}
 		h.check.busy = true
 		s.running++
-		go s.check(h, r.checker, key, now, s.cfg.Registries.For(h.name).Check.Timeout)
+		go s.check(h, r.checker, ref, now, s.cfg.Registries.For(h.name).Check.Timeout)
 		return
 	}
+}
+
+// reusable reports whether a ring tracking ref has not seen a response obtained at.
+func (h *host) reusable(ref string, at time.Time) bool {
+	return slices.ContainsFunc(h.rings, func(r *ring) bool {
+		_, found := slices.BinarySearch(r.refs, ref)
+		return found && at.After(r.known(ref))
+	})
 }
 
 // deliver hands a reused response to c outside the lock. s.mu is held.
@@ -656,18 +661,22 @@ func (s *Scheduler) deliver(c Checker, ref string, r Response) {
 }
 
 // check reads ref with c, abandoning it after timeout, caches the response as obtained by the
-// window opened at, and hands it to c.
-func (s *Scheduler) check(h *host, c Checker, key cacheKey, at time.Time, timeout time.Duration) {
-	ref := key.ref
+// window opened at under the identity Check read, and hands it to c.
+func (s *Scheduler) check(h *host, c Checker, ref string, at time.Time, timeout time.Duration) {
 	ctx, cancel := s.bounded(timeout)
-	r, _ := c.Check(ctx, ref)
+	r, identity := c.Check(ctx, ref)
 	cancel()
 
 	s.mu.Lock()
 	// A response with neither a result nor an error is no verdict: another ring must not
 	// reuse it.
 	if r.Result != nil || r.Err != nil {
-		h.cache[key] = cached{response: r, at: at}
+		h.cache[cacheKey{ref: ref, identity: identity}] = cached{response: r, at: at}
+		// The identities of ref change with the pods declaring it: the responses of those
+		// no ring can reuse any more go, so that they do not pile up.
+		maps.DeleteFunc(h.cache, func(key cacheKey, c cached) bool {
+			return key.ref == ref && key.identity != identity && !h.reusable(ref, c.at)
+		})
 	}
 	h.check.busy = false
 	s.mu.Unlock()
@@ -709,6 +718,15 @@ func (r *ring) next() int {
 		i = 0
 	}
 	return i
+}
+
+// known dates what the ring knows of ref: its last visit, or its creation when it never
+// visited ref.
+func (r *ring) known(ref string) time.Time {
+	if at, visited := r.visits[ref]; visited {
+		return at
+	}
+	return r.created
 }
 
 // peek returns the reference take would return.

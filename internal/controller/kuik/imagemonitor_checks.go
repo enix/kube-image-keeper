@@ -298,7 +298,11 @@ func (c monitorChecker) Identity(ref string) string {
 	if memory == nil {
 		return ""
 	}
-	pods, isOrigin, insecureOrigin, sources := memory.checkInputs(ref)
+	return checkIdentity(memory.checkInputs(ref))
+}
+
+// checkIdentity is Identity of the inputs checkInputs returned.
+func checkIdentity(pods []*corev1.Pod, isOrigin, insecureOrigin bool, sources []alternativeSource) string {
 	var id []string
 	for _, source := range sources {
 		entryAuth, _ := json.Marshal(source.config.Auth)
@@ -345,11 +349,12 @@ func (c monitorChecker) Check(ctx context.Context, ref string) (pacing.Response,
 		// never hands to another ring.
 		return pacing.Response{}, ""
 	}
+	pods, isOrigin, insecureOrigin, sources := memory.checkInputs(ref)
+	id := checkIdentity(pods, isOrigin, insecureOrigin, sources)
 	parsed, err := imagepath.Parse(ref)
 	if err != nil {
-		return pacing.Response{Err: err}, ""
+		return pacing.Response{Err: err}, id
 	}
-	pods, isOrigin, insecureOrigin, sources := memory.checkInputs(ref)
 
 	// Each entry's auth goes over its own entry's transport only.
 	entries := make([]entryCredentials[authn.Authenticator], 0, len(sources))
@@ -435,7 +440,7 @@ func (c monitorChecker) Check(ctx context.Context, ref string) (pacing.Response,
 	memory.mu.Lock()
 	memory.anonymous[ref] = sent == 0 && !covered
 	memory.mu.Unlock()
-	return pacing.Response{Result: result, Err: err}, ""
+	return pacing.Response{Result: result, Err: err}, id
 }
 
 // Checked records the verdict of ref: available when it answered, unavailable with the
