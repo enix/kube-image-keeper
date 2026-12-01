@@ -35,6 +35,7 @@ import (
 	kuikv1alpha1 "github.com/enix/kube-image-keeper/api/kuik/v1alpha1"
 	"github.com/enix/kube-image-keeper/internal/auth/pullsecret"
 	"github.com/enix/kube-image-keeper/internal/config"
+	"github.com/enix/kube-image-keeper/internal/controller/failingitems"
 	"github.com/enix/kube-image-keeper/internal/routing"
 	"github.com/enix/kube-image-keeper/internal/routing/podrecord"
 )
@@ -42,6 +43,9 @@ import (
 // DefaultDebounce is how long the events of one pair are collapsed into one reconcile: a
 // rollout is a burst of pod creates and deletes that almost always leaves the pair unchanged.
 const DefaultDebounce = time.Second
+
+// controllerName names the syncer, in its metrics and those of controller-runtime.
+const controllerName = "kuik-secret-syncer"
 
 // EventPullSecretInjectionFailed is emitted on a resource whose credential could not be
 // resolved for a pair.
@@ -105,6 +109,7 @@ type Syncer struct {
 	debounce  time.Duration
 	grace     *pullsecret.Grace
 	applies   *prometheus.CounterVec
+	failing   *failingitems.Items[pullsecret.Pair]
 	// recheck queues the pairs in their grace when its duration changes: each is due back at the
 	// end of the grace it was planned with, which may be long past the new one.
 	recheck chan event.TypedGenericEvent[pullsecret.Pair]
@@ -142,6 +147,10 @@ func New(c client.Client, opts Options) (*Syncer, error) {
 	for _, result := range []string{resultApplied, resultNoop, resultFailed} {
 		applies.WithLabelValues(result)
 	}
+	failing, err := failingitems.New[pullsecret.Pair](opts.Registerer, controllerName)
+	if err != nil {
+		return nil, err
+	}
 
 	debounce := opts.Debounce
 	if debounce == 0 {
@@ -162,6 +171,7 @@ func New(c client.Client, opts Options) (*Syncer, error) {
 		debounce:  debounce,
 		grace:     grace,
 		applies:   applies,
+		failing:   failing,
 		known:     map[pullsecret.Pair]*applied{},
 		forced:    map[pullsecret.Pair]bool{},
 		reported:  map[pullsecret.Pair][]pullsecret.Failure{},
@@ -190,7 +200,7 @@ func (s *Syncer) SetupWithManager(mgr ctrl.Manager) error {
 		return err
 	}
 	return builder.TypedControllerManagedBy[pullsecret.Pair](mgr).
-		Named("kuik-secret-syncer").
+		Named(controllerName).
 		WatchesRawSource(source.TypedKind(mgr.GetCache(), &kuikv1alpha1.ImageAlternative{},
 			resourceHandler[*kuikv1alpha1.ImageAlternative](s, routing.KindImageAlternative))).
 		WatchesRawSource(source.TypedKind(mgr.GetCache(), &kuikv1alpha1.ImageMirror{},
@@ -216,8 +226,13 @@ func (s *Syncer) SetupWithManager(mgr ctrl.Manager) error {
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=create;patch,roleName=secret-syncer
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;patch,roleName=secret-syncer
 
-// Reconcile applies the Secret of one pair.
+// Reconcile applies the Secret of one pair, counted in kuik_reconcile_failing_items while it
+// fails.
 func (s *Syncer) Reconcile(ctx context.Context, pair pullsecret.Pair) (reconcile.Result, error) {
+	return s.failing.Reconcile(ctx, pair, s.reconcile)
+}
+
+func (s *Syncer) reconcile(ctx context.Context, pair pullsecret.Pair) (reconcile.Result, error) {
 	log := logf.FromContext(ctx).WithValues("resource", pair.Resource.String(), "namespace", pair.Namespace)
 
 	r, object, err := s.resource(ctx, pair.Resource)

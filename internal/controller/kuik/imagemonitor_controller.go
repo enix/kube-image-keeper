@@ -34,6 +34,7 @@ import (
 	kuikv1alpha1 "github.com/enix/kube-image-keeper/api/kuik/v1alpha1"
 	"github.com/enix/kube-image-keeper/internal/auth"
 	"github.com/enix/kube-image-keeper/internal/config"
+	"github.com/enix/kube-image-keeper/internal/controller/failingitems"
 	"github.com/enix/kube-image-keeper/internal/registry"
 	"github.com/enix/kube-image-keeper/internal/registry/pacing"
 	"github.com/enix/kube-image-keeper/internal/status/attribution"
@@ -65,6 +66,7 @@ type ImageMonitorReconciler struct {
 	readiness *condition.Readiness
 	limiter   *capped.Limiter
 	metrics   *monitorMetrics
+	failing   *failingitems.Items[ctrl.Request]
 	scheduler *pacing.Scheduler
 	registry  *registry.Client
 	recorder  events.EventRecorder
@@ -85,6 +87,9 @@ type ImageMonitorReconciler struct {
 	// wakeFn asks for a report of a monitor once a check of it ended. Nil without a manager.
 	wakeFn func(name string)
 }
+
+// imageMonitorController names the controller, in its metrics and those of controller-runtime.
+const imageMonitorController = "kuik-imagemonitor"
 
 // monitorMemory is what one monitor remembers from its previous report. It lives in the
 // process only: an image whose last pod goes away while no reconciler runs is never retained.
@@ -177,6 +182,10 @@ func NewImageMonitorReconciler(c client.Client, scheme *runtime.Scheme, opts Ima
 	if err != nil {
 		return nil, err
 	}
+	failing, err := failingitems.New[ctrl.Request](opts.Registerer, imageMonitorController)
+	if err != nil {
+		return nil, err
+	}
 	r := &ImageMonitorReconciler{
 		Client:    c,
 		Scheme:    scheme,
@@ -184,6 +193,7 @@ func NewImageMonitorReconciler(c client.Client, scheme *runtime.Scheme, opts Ima
 		readiness: readiness,
 		limiter:   limiter,
 		metrics:   metrics,
+		failing:   failing,
 		scheduler: opts.Scheduler,
 		registry:  opts.Registry,
 		recorder:  opts.Recorder,
@@ -233,8 +243,13 @@ func (r *ImageMonitorReconciler) wake(name string) {
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch,namespace=kuik-system,roleName=reconciler
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch,roleName=secret-reader
 
-// Reconcile writes the status of one ImageMonitor.
+// Reconcile writes the status of one ImageMonitor, counted in kuik_reconcile_failing_items
+// while it fails.
 func (r *ImageMonitorReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	return r.failing.Reconcile(ctx, req, r.reconcile)
+}
+
+func (r *ImageMonitorReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 	var im kuikv1alpha1.ImageMonitor
 	if err := r.Get(ctx, req.NamespacedName, &im); err != nil {
@@ -642,7 +657,7 @@ func (r *ImageMonitorReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		WatchesRawSource(source.Channel(wakes, checked)).
 		WithLogConstructor(reconcileLog(mgr.GetLogger(), kindImageMonitor)).
-		Named("kuik-imagemonitor").
+		Named(imageMonitorController).
 		Complete(r)
 }
 

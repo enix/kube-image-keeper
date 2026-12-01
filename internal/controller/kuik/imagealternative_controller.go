@@ -30,6 +30,7 @@ import (
 
 	kuikv1alpha1 "github.com/enix/kube-image-keeper/api/kuik/v1alpha1"
 	"github.com/enix/kube-image-keeper/internal/auth"
+	"github.com/enix/kube-image-keeper/internal/controller/failingitems"
 	"github.com/enix/kube-image-keeper/internal/imagepath"
 	"github.com/enix/kube-image-keeper/internal/routing"
 	"github.com/enix/kube-image-keeper/internal/status/attribution"
@@ -59,7 +60,12 @@ type ImageAlternativeReconciler struct {
 	tracker   *routingstatus.Tracker
 	limiter   *capped.Limiter
 	readiness *condition.Readiness
+	failing   *failingitems.Items[ctrl.Request]
 }
+
+// imageAlternativeController names the controller, in its metrics and those of
+// controller-runtime.
+const imageAlternativeController = "kuik-imagealternative"
 
 // ImageAlternativeOptions are what an ImageAlternativeReconciler reads and reports with.
 type ImageAlternativeOptions struct {
@@ -90,6 +96,10 @@ func NewImageAlternativeReconciler(c client.Client, scheme *runtime.Scheme, opts
 	if err != nil {
 		return nil, err
 	}
+	failing, err := failingitems.New[ctrl.Request](opts.Registerer, imageAlternativeController)
+	if err != nil {
+		return nil, err
+	}
 	return &ImageAlternativeReconciler{
 		Client:    c,
 		Scheme:    scheme,
@@ -101,6 +111,7 @@ func NewImageAlternativeReconciler(c client.Client, scheme *runtime.Scheme, opts
 		tracker:   tracker,
 		limiter:   limiter,
 		readiness: readiness,
+		failing:   failing,
 	}, nil
 }
 
@@ -117,8 +128,13 @@ func (r *ImageAlternativeReconciler) Elected(at time.Time) {
 // The status events, on the resources and on the pods, go through the events.k8s.io API.
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;patch,roleName=reconciler
 
-// Reconcile writes the status of one ImageAlternative.
+// Reconcile writes the status of one ImageAlternative, counted in kuik_reconcile_failing_items
+// while it fails.
 func (r *ImageAlternativeReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	return r.failing.Reconcile(ctx, req, r.reconcile)
+}
+
+func (r *ImageAlternativeReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	if wait := r.tracker.ElectionWait(); wait > 0 {
 		return ctrl.Result{RequeueAfter: wait}, nil
 	}
@@ -292,7 +308,7 @@ func (r *ImageAlternativeReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		WatchesRawSource(source.Kind[client.Object](secrets, &corev1.Secret{},
 			handler.EnqueueRequestsFromMapFunc(r.naming))).
 		WithLogConstructor(reconcileLog(mgr.GetLogger(), routing.KindImageAlternative)).
-		Named("kuik-imagealternative").
+		Named(imageAlternativeController).
 		Complete(r)
 }
 
