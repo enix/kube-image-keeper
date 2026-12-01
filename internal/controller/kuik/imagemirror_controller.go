@@ -38,6 +38,7 @@ import (
 	"github.com/enix/kube-image-keeper/internal/config"
 	"github.com/enix/kube-image-keeper/internal/controller/failingitems"
 	"github.com/enix/kube-image-keeper/internal/imagepath"
+	"github.com/enix/kube-image-keeper/internal/mirrorpath"
 	"github.com/enix/kube-image-keeper/internal/mirrorpath/plan"
 	"github.com/enix/kube-image-keeper/internal/registry"
 	"github.com/enix/kube-image-keeper/internal/registry/pacing"
@@ -357,6 +358,7 @@ func (r *ImageMirrorReconciler) reconcile(ctx context.Context, req ctrl.Request)
 		routingStatus = r.tracker.Report(routingstatus.Input{
 			Resource: resource,
 			Pods:     pods,
+			Covers:   mirrorCovers(&im),
 			Previous: im.Status.RoutingStatus,
 			Now:      metav1.NewTime(r.clock.Now()),
 		})
@@ -466,6 +468,15 @@ func union(a, b []imagepath.Reference) []imagepath.Reference {
 	}
 	slices.SortFunc(out, func(x, y imagepath.Reference) int { return strings.Compare(x.String(), y.String()) })
 	return out
+}
+
+// mirrorCovers reports whether im routes an origin, as the webhook's routing index decides it:
+// neither matched by excludeImages nor under im's own destination.
+func mirrorCovers(im *kuikv1alpha1.ImageMirror) func(imagepath.Reference) bool {
+	return func(origin imagepath.Reference) bool {
+		return !mirrorpath.Excluded(im.Spec.ExcludeImages, origin) &&
+			!mirrorpath.UnderDestination(im.Spec.Destination.Path, origin)
+	}
 }
 
 // mirrorScope parses the selectors of im, and reports InvalidConfig when one does not parse.
