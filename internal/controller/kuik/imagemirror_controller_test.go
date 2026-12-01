@@ -3958,6 +3958,40 @@ var _ = Describe("ImageMirror Controller", func() {
 			)
 		}
 
+		It("leaves out of containers.tracked a container whose image matches excludeImages", func() {
+			h.mirror(func(im *kuikv1alpha1.ImageMirror) { im.Spec.ExcludeImages = []string{"quay.io/acme/**"} })
+			createPod(h.namespace(), unique("pod"),
+				container{name: appContainer, image: thanosImage},
+				container{name: "excluded", image: "quay.io/acme/excluded:1.0"},
+			)
+			h.reconcile()
+			Expect(*h.status().Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 1, Untouched: 1}))
+		})
+
+		It("leaves out of containers.tracked a container whose image is under its own destination", func() {
+			h.mirror()
+			createPod(h.namespace(), unique("pod"),
+				container{name: appContainer, image: thanosImage},
+				container{name: "on-destination", image: h.destination.Host() + "/mirror/quay.io/acme/app:1.0"},
+			)
+			h.reconcile()
+			Expect(*h.status().Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 1, Untouched: 1}))
+		})
+
+		It("keeps in containers.tracked a container it rewrote to a reference under its own destination", func() {
+			h.mirror()
+			mirrored := h.destination.Host() + "/mirror/quay.io/thanos/thanos:v0.42.2_" + mirrorClusterID
+			createPod(h.namespace(), unique("pod"),
+				container{name: "rewritten", image: mirrored, rewrite: &podrecord.Rewrite{
+					By: routing.KindImageMirror + "/" + h.name, Origin: thanosImage, RewrittenTo: mirrored,
+					Policy: string(kuikv1alpha1.RewritePolicyOnFailure),
+				}},
+				container{name: "unrouted", image: mirrored},
+			)
+			h.reconcile()
+			Expect(*h.status().Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 1, Rewritten: 1}))
+		})
+
 		It("writes the pods and containers gauges, the anomaly lists and their conditions from the pods' annotations", func() {
 			h.mirror()
 			routedPod()
