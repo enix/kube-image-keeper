@@ -343,6 +343,32 @@ var _ = Describe("ImageAlternative Controller", func() {
 			Expect(podsTracked(name)).To(Equal(int32(1)))
 		})
 
+		It("counts in containers.tracked only the containers whose image one of its alternatives entries covers", func() {
+			newAlternative(name)
+			ns := selectedNamespace()
+			createPod(ns, "web", plain(), container{name: "reloader", image: reloaderImage})
+			createPod(ns, "other", container{name: "reloader", image: reloaderImage})
+			reconcileIt()
+			s := statusOf(name)
+			Expect(*s.Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 1, Untouched: 1}))
+			Expect(s.Pods.Tracked).To(Equal(int32(1)))
+		})
+
+		It("counts as tracked a container whose image only an entry marked unavailable matches", func() {
+			newAlternative(name, func(ia *kuikv1alpha1.ImageAlternative) {
+				ia.Spec.Alternatives = []kuikv1alpha1.Alternative{
+					{Repository: "quay.io/prometheus-operator/prometheus-config-reloader", Unavailable: true},
+					{Repository: "ghcr.io/prometheus-operator/prometheus-config-reloader"},
+				}
+			})
+			createPod(selectedNamespace(), "web",
+				container{name: "config-reloader", image: reloaderImage},
+				container{name: "uncovered", image: thanosImage},
+			)
+			reconcileIt()
+			Expect(*statusOf(name).Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 1, Untouched: 1}))
+		})
+
 		It("leaves static pods out of the routing side", func() {
 			newAlternative(name)
 			ns := selectedNamespace()
