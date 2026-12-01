@@ -166,6 +166,8 @@ type fakeChecker struct {
 	ended   map[string]time.Time
 	// silent are the refs Check answers with no verdict, neither a result nor an error.
 	silent map[string]bool
+	// identity is what Identity answers.
+	identity string
 }
 
 func newChecker(h *harness) *fakeChecker {
@@ -200,7 +202,14 @@ func (f *fakeChecker) release(ref string) {
 	delete(f.held, ref)
 }
 
-func (f *fakeChecker) Check(ctx context.Context, ref string) Response {
+// Check answers with the identity set when it ends, as a checker reading its inputs while
+// it runs.
+func (f *fakeChecker) Check(ctx context.Context, ref string) (Response, string) {
+	r := f.check(ctx, ref)
+	return r, f.Identity(ref)
+}
+
+func (f *fakeChecker) check(ctx context.Context, ref string) Response {
 	f.mu.Lock()
 	f.checks = append(f.checks, visit{Ref: ref, At: f.clk.Now()})
 	held := f.held[ref]
@@ -222,6 +231,20 @@ func (f *fakeChecker) Check(ctx context.Context, ref string) Response {
 		f.mu.Unlock()
 		return Response{Err: ctx.Err()}
 	}
+}
+
+// Identity is what withIdentity set: the same credentials for every ring by default.
+func (f *fakeChecker) Identity(string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.identity
+}
+
+func (f *fakeChecker) withIdentity(id string) *fakeChecker {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.identity = id
+	return f
 }
 
 func (f *fakeChecker) Checked(ref string, r Response) {

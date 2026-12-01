@@ -78,20 +78,40 @@ type driftChecker struct {
 	name string
 }
 
+// Identity names the credentials Check sends for ref: the pull secrets of the pod declaring
+// it and the transport of its origin.
+func (c driftChecker) Identity(ref string) string {
+	st := c.r.state(c.name)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return driftIdentity(st.origins[ref].Insecure, st.declaring[ref])
+}
+
+// driftIdentity is Identity of an origin read over insecure with the pull secrets of pod.
+func driftIdentity(insecure bool, pod *corev1.Pod) string {
+	// The same form as monitorChecker.Identity, so that equal credentials share a response.
+	id := originIdentity(insecure) + "|"
+	if pod != nil {
+		id += pullSecretsIdentity(pod)
+	}
+	return id
+}
+
 // Check reads the upstream tag ref with the credentials a node would pull it with.
-func (c driftChecker) Check(ctx context.Context, ref string) pacing.Response {
+func (c driftChecker) Check(ctx context.Context, ref string) (pacing.Response, string) {
 	st := c.r.state(c.name)
 	st.mu.Lock()
 	pod := st.declaring[ref]
 	// The origin is read over the transport the copy reads it with, never with an entry's auth.
 	config := routing.Config{Insecure: st.origins[ref].Insecure}
 	st.mu.Unlock()
+	id := driftIdentity(config.Insecure, pod)
 	endpoint, err := c.r.sourceEndpoint(ctx, routing.Candidate{Reference: ref, Config: config}, pod)
 	if err != nil {
-		return pacing.Response{Err: err}
+		return pacing.Response{Err: err}, id
 	}
 	result, err := c.r.registry.Check(ctx, endpoint)
-	return pacing.Response{Result: result, Err: err}
+	return pacing.Response{Result: result, Err: err}, id
 }
 
 // Checked compares the upstream digest of ref with the copy: a moved one is drift, which Sync
