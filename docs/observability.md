@@ -210,22 +210,35 @@ reconciler exports these series.
 | `kuik_registry_interval_seconds{registry, operation}` | gauge | `check.interval` (`Check`) and `copy.interval` (`Copy`) of a host, as currently loaded, and `mirror.destinationScan.interval` (`Scan`) of a destination an ImageMirror scans, gone once no mirror scans it |
 | `kuik_registry_request_interval_seconds{registry}` | gauge | `requestInterval` of a source host the reconciler reads, as currently loaded: the hosts that have the `Check` and `Copy` series above. `0` when its requests are not spaced, see [Spacing the requests](./concepts/pacing.md#spacing-the-requests) |
 
-`kuik_registry_requests_total` counts attempts, not HTTP requests, so its rate times
-`kuik_registry_request_interval_seconds` is not the share of the ceiling in use.
+The rate of [`kuik_registry_http_requests_total`](#registry-requests) on the reconciler times
+`kuik_registry_request_interval_seconds` is the share of a host's `requestInterval` ceiling in
+use: `1` when the host is saturated, every request waiting its turn.
+
+```promql
+sum by (registry) (rate(kuik_registry_http_requests_total{job=~".*-reconciler-metrics"}[5m]))
+  * on (registry) max by (registry) (kuik_registry_request_interval_seconds)
+```
+
+With several clusters in one Prometheus, add the label that names the cluster to both `by` and
+`on`: each cluster paces its own requests. The webhook's requests are left out: they are not spaced. `kuik_registry_requests_total`
+counts attempts, not HTTP requests: it does not give this share.
 
 Alert on a lap against its shared lap rather than on a literal: see
 [Watching the pace](./concepts/pacing.md#watching-the-pace).
 
 ### Registry requests
 
-The reconciler and the webhook export this counter, each for the requests it sent.
+The reconciler and the webhook export these counters, each for the requests it sent.
 
 | Metric | Type | Value |
 | ------ | ---- | ----- |
-| `kuik_registry_requests_total{registry, operation, result}` | counter | Requests kuik sent to a source registry, by `operation` (`Check`, `Copy`) and outcome: `Ok`, `ManifestNotFound`, `Unauthorized`, `QuotaExceeded`, `Unreachable`. Each credential tried counts its own request. Under `Copy`: the source check that opens a copy, the read of the source manifest, and the blob read that ends a failed copy; the blobs read successfully are not counted. A mirror destination is not counted |
+| `kuik_registry_http_requests_total{registry, operation, code}` | counter | HTTP requests kuik sent to the host of a source registry, by `operation` (`Check`, or `Copy`: the source check that opens a copy and the reads of the copy) and `code`: `2xx`, `3xx`, `4xx`, `5xx`, `429` apart from `4xx`, or `error` when no response came back (connection refused, timeout, TLS failure). Every request to that host counts: the ping, each manifest and blob read, each retry, and the token requests when the token service is on that host. A request to another host is not counted: a blob redirected to a CDN, a token service elsewhere such as `auth.docker.io`. Neither is a request never sent: one still waiting for the [`requestInterval`](./concepts/pacing.md#spacing-the-requests) when its timeout ends, or refused for want of a usable CA. A source reached over plain HTTP also counts the HTTPS ping go-containerregistry tries first, as `error`. A mirror destination is not counted |
+| `kuik_registry_requests_total{registry, operation, result}` | counter | Deprecated: use `kuik_registry_http_requests_total` instead and stop relying on this series, which will be removed in a later minor release. Requests kuik sent to a source registry, by `operation` (`Check`, `Copy`) and outcome: `Ok`, `ManifestNotFound`, `Unauthorized`, `QuotaExceeded`, `Unreachable`. Each credential tried counts its own request. Under `Copy`: the source check that opens a copy, the read of the source manifest, and the blob read that ends a failed copy; the blobs read successfully are not counted. A mirror destination is not counted |
 
-A rising `QuotaExceeded` on one `registry` says that host rate-limits kuik; `operation` says
-whether the checks or the copies are refused. A host that rations requests per second, refusing
+A rising `code="429"` on one `registry` says that host rate-limits kuik; `operation` says
+whether the checks or the copies are refused. A quota exhausted on a `200` (a
+`RateLimit-Remaining: 0` header) shows as `code="2xx"` in `kuik_registry_http_requests_total`,
+and as `result="QuotaExceeded"` only in the deprecated `kuik_registry_requests_total`. A host that rations requests per second, refusing
 copies after their first few requests, calls for a
 [`requestInterval`](./concepts/pacing.md#spacing-the-requests).
 

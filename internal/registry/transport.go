@@ -2,6 +2,7 @@ package registry
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -42,6 +43,43 @@ func (h *headerCapture) headers() http.Header {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.last
+}
+
+// countedTransport counts in HTTPRequestsTotal each request sent to the source host, as the
+// pacer sees them: a request to another host (a blob redirected to a CDN, a token service
+// elsewhere), one refused before it was sent, or one whose context was already done, which
+// http.Transport never sends, is not counted.
+type countedTransport struct {
+	// host is the source host as tlsKey names it, to match the requests against.
+	host string
+	// registry and operation are the labels of the requests counted.
+	registry  string
+	operation string
+	next      http.RoundTripper
+}
+
+func (t *countedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Context().Err() != nil {
+		return t.next.RoundTrip(req)
+	}
+	resp, err := t.next.RoundTrip(req)
+	if sent(err) && reaches(req, t.host) {
+		HTTPRequestsTotal.WithLabelValues(t.registry, t.operation, codeLabel(resp, err)).Inc()
+	}
+	return resp, err
+}
+
+// codeLabel groups the status of a response by its class, 429 kept apart as the rate-limit
+// signal, and names a request that got no response error.
+func codeLabel(resp *http.Response, err error) string {
+	switch {
+	case err != nil || resp == nil:
+		return "error"
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return strconv.Itoa(http.StatusTooManyRequests)
+	default:
+		return strconv.Itoa(resp.StatusCode/100) + "xx"
+	}
 }
 
 // failureWatch records whether a request sent through it failed: no answer, or a status

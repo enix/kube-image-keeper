@@ -19,24 +19,31 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// RequestsTotal counts the requests kuik sent to a source registry. Every reader of a
-// process registers it with RegisterMetrics.
+// RequestsTotal counts the attempts kuik made on a source registry, one per credential tried.
+// Every reader of a process registers it with RegisterMetrics. Deprecated in favour of
+// HTTPRequestsTotal, kept unchanged since 3.0.0 shipped it.
 var RequestsTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
 	Name: "kuik_registry_requests_total",
-	Help: "Requests kuik sent to a source registry, by operation (Check, Copy) and outcome " +
+	Help: "Deprecated: use kuik_registry_http_requests_total, this series will be removed in a later minor release. " +
+		"Requests kuik sent to a source registry, by operation (Check, Copy) and outcome " +
 		"(Ok, or the reason that request produced: ManifestNotFound, Unauthorized, QuotaExceeded, Unreachable)",
 }, []string{"registry", "operation", "result"})
 
-// HTTPRequestsTotal is a stub, counting nothing yet.
+// HTTPRequestsTotal counts the HTTP requests kuik sent to the host of a source registry: the
+// requests a requestInterval spaces, retries and token requests to that host included.
 var HTTPRequestsTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
 	Name: "kuik_registry_http_requests_total",
+	Help: "HTTP requests kuik sent to the host of a source registry, by operation (Check, Copy) and code " +
+		"(2xx, 3xx, 4xx, 429, 5xx, or error when no response came back)",
 }, []string{"registry", "operation", "code"})
 
-// RegisterMetrics registers RequestsTotal on registerer. Several readers of one process share
-// the counter, so a registration already done is no error.
+// RegisterMetrics registers RequestsTotal and HTTPRequestsTotal on registerer. Several
+// readers of one process share the counters, so a registration already done is no error.
 func RegisterMetrics(registerer prometheus.Registerer) error {
-	if err := registerer.Register(RequestsTotal); err != nil && !errors.As(err, &prometheus.AlreadyRegisteredError{}) {
-		return err
+	for _, counter := range []prometheus.Collector{RequestsTotal, HTTPRequestsTotal} {
+		if err := registerer.Register(counter); err != nil && !errors.As(err, &prometheus.AlreadyRegisteredError{}) {
+			return err
+		}
 	}
 	return nil
 }
@@ -201,7 +208,12 @@ func (c *Client) tryUntilStopped(ctx context.Context, base http.RoundTripper, au
 // registryLabel names the host of ref as kuik's configuration does: docker.io, not
 // index.docker.io.
 func registryLabel(ref name.Reference) string {
-	host := ref.Context().RegistryStr()
+	return registryHostLabel(ref.Context().Registry)
+}
+
+// registryHostLabel is registryLabel of a registry.
+func registryHostLabel(registry name.Registry) string {
+	host := registry.RegistryStr()
 	if host == name.DefaultRegistry {
 		return dockerHubKey
 	}

@@ -55,7 +55,7 @@ func (c *Client) Copy(ctx context.Context, src, dst Endpoint, tags []string) (v1
 		return v1.Hash{}, err
 	}
 
-	watch := &failureWatch{next: c.sourceTransport(srcRef.Context().Registry, src.Insecure)}
+	watch := &failureWatch{next: c.sourceTransport(srcRef.Context().Registry, src.Insecure, operationCopy)}
 	source, err := c.readSource(ctx, srcRef, src, watch)
 	if err != nil {
 		return v1.Hash{}, err
