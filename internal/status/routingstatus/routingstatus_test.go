@@ -36,20 +36,65 @@ var _ = Describe("Routing status", func() {
 	})
 
 	report := func(list []*corev1.Pod) kuikv1alpha1.RoutingStatus {
-		return tracker.Report(Input{Resource: self, Pods: list, Now: now})
+		return tracker.Report(Input{Resource: self, Pods: list, Covers: covers, Now: now})
 	}
 	reportAfter := func(previous kuikv1alpha1.RoutingStatus, list []*corev1.Pod) kuikv1alpha1.RoutingStatus {
-		return tracker.Report(Input{Resource: self, Pods: list, Previous: previous, Now: now})
+		return tracker.Report(Input{Resource: self, Pods: list, Covers: covers, Previous: previous, Now: now})
 	}
 
 	Describe("the pods and containers gauges", func() {
-		It("counts every live pod it is given in pods.tracked", func() {
+		It("counts in pods.tracked a live pod carrying at least one tracked container", func() {
 			status := report(pods(
 				pod("a", untouched(containerApp)),
-				pod("b", rewritten(containerApp, self, thanos, ghcrThanos, onFailure)),
-				pod("c", exhausted(containerApp, reloader, other)),
+				pod("b", foreign("sidecar"), untouched(containerApp)),
+				pod("c", rewritten(containerApp, self, thanos, ghcrThanos, onFailure)),
+				pod("d", foreign(containerApp)),
 			))
 			Expect(status.Pods.Tracked).To(Equal(int32(3)))
+		})
+
+		It("leaves out of pods.tracked a pod none of whose containers is tracked", func() {
+			status := report(pods(pod("a", foreign(containerApp), foreign("sidecar"))))
+			Expect(status.Pods.Tracked).To(BeZero())
+		})
+
+		It("leaves out of containers.tracked a container whose image the resource does not cover", func() {
+			status := report(pods(pod("a", untouched(containerApp), foreign("sidecar"))))
+			Expect(*status.Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 1, Untouched: 1}))
+		})
+
+		It("leaves out of containers.tracked a container with imagePullPolicy Never, which the webhook never rewrites", func() {
+			p := pod("a", untouched(containerApp), untouched("cached"))
+			p.Spec.Containers[1].ImagePullPolicy = corev1.PullNever
+			status := report(pods(p))
+			Expect(*status.Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 1, Untouched: 1}))
+		})
+
+		It("leaves out of containers.tracked a container whose image does not parse", func() {
+			status := report(pods(pod("a", untouched(containerApp), spec{name: "broken", image: unparsable})))
+			Expect(*status.Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 1, Untouched: 1}))
+		})
+
+		It("counts a container an annotation of this resource names, even once its image is no longer covered", func() {
+			status := report(pods(pod("a",
+				rewritten("thanos", self, outsideApp, ghcrThanos, onFailure),
+				conceded("proxy", self, outsideApp, ghcrProxy, outsideApp),
+				stale("sidecar", self, outsideApp),
+				exhausted("reloader", outsideApp, self),
+				foreign(containerApp),
+			)))
+			Expect(*status.Containers).To(Equal(kuikv1alpha1.ContainerCounts{
+				Tracked: 4, Rewritten: 1, Conceded: 1, Stale: 1, NoAlternatives: 1,
+			}))
+			Expect(status.Pods.Tracked).To(Equal(int32(1)))
+		})
+
+		It("counts a covered initContainer like a container", func() {
+			p := pod("a", untouched("init"), foreign("init-sidecar"))
+			p.Spec.InitContainers, p.Spec.Containers = p.Spec.Containers, nil
+			status := report(pods(p))
+			Expect(*status.Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 1, Untouched: 1}))
+			Expect(status.Pods.Tracked).To(Equal(int32(1)))
 		})
 
 		It("leaves out a static pod, which the webhook never routes", func() {
@@ -90,13 +135,29 @@ var _ = Describe("Routing status", func() {
 			}))
 		})
 
-		It("counts a container another resource rewrote, conceded or let go stale as untouched", func() {
+		It("counts as untouched a container another resource rewrote, conceded or let go stale whose origin is covered, whatever its live reference", func() {
 			status := report(pods(pod("a",
-				rewritten("thanos", other, thanos, ghcrThanos, onFailure),
+				rewritten("thanos", other, thanos, outsideApp, onFailure),
 				conceded("proxy", other, proxy, ghcrProxy, internalPxy),
 				stale("sidecar", other, thanosNext),
+				foreign(containerApp),
 			)))
 			Expect(*status.Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 3, Untouched: 3}))
+		})
+
+		It("judges coverage on the origin of a rewritten container, never on the reference it runs", func() {
+			status := report(pods(pod("a",
+				rewritten("covered", other, thanos, outsideApp, onFailure),
+				foreign(containerApp),
+			)))
+			Expect(*status.Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 1, Untouched: 1}))
+		})
+
+		It("covers every origin that parses when the caller gives no scope, still leaving out imagePullPolicy Never and an image that does not parse", func() {
+			p := pod("a", foreign(containerApp), untouched("cached"), spec{name: "broken", image: unparsable})
+			p.Spec.Containers[1].ImagePullPolicy = corev1.PullNever
+			status := tracker.Report(Input{Resource: self, Pods: pods(p), Now: now})
+			Expect(*status.Containers).To(Equal(kuikv1alpha1.ContainerCounts{Tracked: 1, Untouched: 1}))
 		})
 
 		It("leaves out of pods.rewritten a pod whose only rewrite by this resource went stale", func() {

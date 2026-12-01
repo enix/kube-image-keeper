@@ -197,6 +197,8 @@ type Input struct {
 	Resource routing.Resource
 	// Pods are the live pods the resource selects.
 	Pods []*corev1.Pod
+	// Covers reports whether the resource acts on a container of origin, in canonical form.
+	Covers func(origin imagepath.Reference) bool
 	// Previous is the routing side of the status as last written, `since` being carried
 	// forward from it.
 	Previous kuikv1alpha1.RoutingStatus
