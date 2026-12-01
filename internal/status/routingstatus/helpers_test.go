@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 
+	"github.com/enix/kube-image-keeper/internal/imagepath"
 	"github.com/enix/kube-image-keeper/internal/routing"
 	"github.com/enix/kube-image-keeper/internal/routing/podrecord"
 )
@@ -31,15 +32,20 @@ var (
 )
 
 const (
-	thanos        = "quay.io/thanos/thanos:v0.42.2"
-	ghcrThanos    = "ghcr.io/thanos-io/thanos:v0.42.2"
-	ecrThanos     = "public.ecr.aws/thanos/thanos:v0.42.2"
-	thanosNext    = "quay.io/thanos/thanos:v0.43.0"
-	proxy         = "quay.io/oauth2-proxy/oauth2-proxy:v7.7.1"
-	ghcrProxy     = "ghcr.io/oauth2-proxy/oauth2-proxy:v7.7.1"
-	internalPxy   = "internal.tld/oauth2-proxy:v7.7.1"
-	reloader      = "quay.io/prometheus-operator/prometheus-config-reloader:v0.80.0"
-	nginx         = "docker.io/library/nginx:1.27"
+	thanos      = "quay.io/thanos/thanos:v0.42.2"
+	ghcrThanos  = "ghcr.io/thanos-io/thanos:v0.42.2"
+	ecrThanos   = "public.ecr.aws/thanos/thanos:v0.42.2"
+	thanosNext  = "quay.io/thanos/thanos:v0.43.0"
+	proxy       = "quay.io/oauth2-proxy/oauth2-proxy:v7.7.1"
+	ghcrProxy   = "ghcr.io/oauth2-proxy/oauth2-proxy:v7.7.1"
+	internalPxy = "internal.tld/oauth2-proxy:v7.7.1"
+	reloader    = "quay.io/prometheus-operator/prometheus-config-reloader:v0.80.0"
+	nginx       = "docker.io/library/nginx:1.27"
+	// outside is a registry self covers no image of, outsideApp an image there.
+	outside    = "registry.example.org"
+	outsideApp = "registry.example.org/acme/app:1.0"
+	// unparsable is an image reference that does not parse: a repository is lowercase.
+	unparsable    = "quay.io/Thanos/thanos:v0.42.2"
 	onFailure     = "OnFailure"
 	always        = "Always"
 	nsDefault     = "default"
@@ -88,6 +94,16 @@ func exhausted(name, origin string, offering ...routing.Resource) spec {
 // untouched is a container running nginx that no annotation names.
 func untouched(name string) spec {
 	return spec{name: name, image: nginx}
+}
+
+// foreign is a container running an image self does not cover, that no annotation names.
+func foreign(name string) spec {
+	return spec{name: name, image: outsideApp}
+}
+
+// covers is the scope of self: every image but those of outside.
+func covers(origin imagepath.Reference) bool {
+	return origin.Host != outside
 }
 
 // pod builds a Running pod created at created, with the annotations its containers need.
