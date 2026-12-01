@@ -148,6 +148,7 @@ func (r *ImageAlternativeReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	routingStatus := r.tracker.Report(routingstatus.Input{
 		Resource: resource,
 		Pods:     pods,
+		Covers:   alternativeCovers(&ia),
 		Previous: ia.Status.RoutingStatus,
 		Now:      metav1.Now(),
 	})
@@ -202,6 +203,21 @@ func newScope(ia *kuikv1alpha1.ImageAlternative) (scope, *condition.NotReady) {
 		return scope{pods: pods, namespaces: namespaces}, invalidConfig("alternatives", err)
 	}
 	return scope{pods: pods, namespaces: namespaces}, nil
+}
+
+// alternativeCovers reports whether an origin matches one of the valid alternatives entries of
+// ia, matched on the segment trie the webhook's routing index matches on. An entry that does
+// not parse matches nothing, as in the index.
+func alternativeCovers(ia *kuikv1alpha1.ImageAlternative) func(imagepath.Reference) bool {
+	entries := imagepath.NewTrie[int]()
+	for i, e := range ia.Spec.Alternatives {
+		if path, kind, err := imagepath.ValidateEntry(e.Repository, e.RepositoryGroup); err == nil {
+			entries.Insert(path, kind, i)
+		}
+	}
+	return func(origin imagepath.Reference) bool {
+		return len(entries.Match(origin)) > 0
+	}
 }
 
 // selector parses a label selector, an absent one matching everything.
