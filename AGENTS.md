@@ -40,6 +40,7 @@ cmd/                          Manager entry: one subcommand per process (webhook
 api/kuik/v1alpha1/*_types.go  CRD schemas and kubebuilder markers
 internal/controller/kuik/*    Reconcilers, one per kind
 internal/controller/secretsyncer  The secret syncer loop: one pull Secret per (resource, namespace)
+internal/controller/failingitems  kuik_reconcile_failing_items: the items whose last reconcile failed, per controller
 internal/webhook/core/v1/*    Pod mutating webhook (image routing)
 internal/registry             Registry client: Check, Copy, ListTags, DeleteTag, requests counter
 internal/registry/keychain    Registry credentials from docker config Secrets

@@ -36,6 +36,7 @@ import (
 	kuikv1alpha1 "github.com/enix/kube-image-keeper/api/kuik/v1alpha1"
 	"github.com/enix/kube-image-keeper/internal/auth"
 	"github.com/enix/kube-image-keeper/internal/config"
+	"github.com/enix/kube-image-keeper/internal/controller/failingitems"
 	"github.com/enix/kube-image-keeper/internal/imagepath"
 	"github.com/enix/kube-image-keeper/internal/mirrorpath/plan"
 	"github.com/enix/kube-image-keeper/internal/registry"
@@ -74,6 +75,7 @@ type ImageMirrorReconciler struct {
 	config         atomic.Pointer[config.Config]
 
 	metrics *mirrorMetrics
+	failing *failingitems.Items[ctrl.Request]
 
 	statesMu sync.Mutex
 	states   map[string]*mirrorState
@@ -81,6 +83,9 @@ type ImageMirrorReconciler struct {
 	// a manager.
 	wakeFn func(name string)
 }
+
+// imageMirrorController names the controller, in its metrics and those of controller-runtime.
+const imageMirrorController = "kuik-imagemirror"
 
 // conflictWait is how long a reconcile whose status write lost a race waits before trying
 // again.
@@ -149,6 +154,10 @@ func NewImageMirrorReconciler(c client.Client, scheme *runtime.Scheme, opts Imag
 	if err := registry.RegisterMetrics(opts.Registerer); err != nil {
 		return nil, err
 	}
+	failing, err := failingitems.New[ctrl.Request](opts.Registerer, imageMirrorController)
+	if err != nil {
+		return nil, err
+	}
 	r := &ImageMirrorReconciler{
 		Client:    c,
 		Scheme:    scheme,
@@ -167,6 +176,7 @@ func NewImageMirrorReconciler(c client.Client, scheme *runtime.Scheme, opts Imag
 		clock:          opts.Clock,
 		clusterID:      opts.ClusterID,
 		metrics:        metrics,
+		failing:        failing,
 		states:         map[string]*mirrorState{},
 	}
 	if err := r.sourceResolver.SetFallbackAuth(opts.Config.FallbackAuth); err != nil {
@@ -203,8 +213,13 @@ func (r *ImageMirrorReconciler) Elected(at time.Time) {
 // binds it according to secretAccess, to the webhook and the reconciler, never to the syncer.
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch,roleName=secret-reader
 
-// Reconcile copies what one ImageMirror owes its destination and writes its status.
+// Reconcile copies what one ImageMirror owes its destination and writes its status, counted in
+// kuik_reconcile_failing_items while it fails.
 func (r *ImageMirrorReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	return r.failing.Reconcile(ctx, req, r.reconcile)
+}
+
+func (r *ImageMirrorReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	if wait := r.tracker.ElectionWait(); wait > 0 {
 		return ctrl.Result{RequeueAfter: wait}, nil
 	}
@@ -533,7 +548,7 @@ func (r *ImageMirrorReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			handler.EnqueueRequestsFromMapFunc(r.mirrorsNaming))).
 		WatchesRawSource(source.Channel(wakes, &handler.TypedEnqueueRequestForObject[*kuikv1alpha1.ImageMirror]{})).
 		WithLogConstructor(reconcileLog(mgr.GetLogger(), routing.KindImageMirror)).
-		Named("kuik-imagemirror").
+		Named(imageMirrorController).
 		Complete(r)
 }
 

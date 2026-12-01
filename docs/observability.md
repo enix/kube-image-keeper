@@ -259,6 +259,23 @@ The syncer applies blind, so a healthy steady state is mostly `Noop`. A rate of 
 stays high means something is flapping. The first apply of each Secret after the syncer starts
 counts as `Applied`, even when it changes nothing: expect one per Secret at startup.
 
+### Reconciles
+
+The reconciler and the secret syncer export this gauge for each of their controllers, under the
+`controller` label of `controller_runtime_reconcile_errors_total`.
+
+| Metric | Type | Value |
+| ------ | ---- | ----- |
+| `kuik_reconcile_failing_items{controller}` | gauge | Items whose last reconcile returned an error: a resource for `kuik-imagealternative`, `kuik-imagemirror` and `kuik-imagemonitor`, a (resource, namespace) pair for `kuik-secret-syncer`. An item leaves it once a later reconcile of it ends without an error, a requeue included, or finds its object deleted. Only the replica holding the lease reconciles: the others, and a process that just started, export `0` for each of their controllers |
+
+Unlike the error counter, the gauge stays up while an item keeps failing, however long the
+backoff between its retries. Take the `max` across replicas, and `max_over_time` so that a
+restart, which empties the gauge until the next retry fails, does not resolve an alert:
+
+```promql
+max without (instance, pod, endpoint, container, service) (max_over_time(kuik_reconcile_failing_items[5m])) > 0
+```
+
 ### Process
 
 Each of the three processes exports these about itself.
