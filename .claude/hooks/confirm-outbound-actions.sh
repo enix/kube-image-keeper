@@ -183,6 +183,15 @@ allowed() {
     printf '%s\n' "$threads" | grep -qxF -- "$id" && return 0
     return 1
   fi
+  # Running the failed jobs of a run again, when a pull request started that run: it builds
+  # and tests again and publishes nothing. A run started any other way asks (the Release
+  # workflow is dispatched by hand, and its failed jobs publish), and so does any gh error.
+  if printf '%s' "$gcmd" | grep -Eq '^gh[[:space:]]+run[[:space:]]+rerun[[:space:]]+([0-9]+[[:space:]]+--failed|--failed[[:space:]]+[0-9]+)[[:space:]]*$'; then
+    id=$(printf '%s' "$gcmd" | sed -E 's/^gh[[:space:]]+run[[:space:]]+rerun[[:space:]]+(--failed[[:space:]]+)?([0-9]+).*/\2/')
+    event=$(cd "${cwd:-.}" 2>/dev/null && gh run view "$id" --repo enix/kube-image-keeper --json event --jq .event 2>/dev/null) || return 1
+    [ "$event" = pull_request ] && return 0
+    return 1
+  fi
   if printf '%s' "$cmd" | grep -Eq "${graphql_read}[[:space:]]*\$" && ! printf '%s' "$cmd" | grep -iq 'mutation'; then
     return 0
   fi

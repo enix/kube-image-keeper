@@ -191,7 +191,7 @@ build are in [`.claude/rules/docs.md`](./.claude/rules/docs.md).
   the commands its text names. Not forbidden: the
   user decides, the agent never does it on its own
   ([0017](./notes/0017-a-session-drives-its-pull-request-to-the-merge.md)). To let a session drive its own pull
-  request, the hook itself allows 7 single commands, with no prompt: `git push origin <current feature branch>`
+  request, the hook itself allows 8 single commands, with no prompt: `git push origin <current feature branch>`
   (`-u` and `--force-with-lease` included; a bare `git push` still asks, it may follow an
   upstream on `main`; never a plain `--force`, `main`, a maintenance or release branch or a
   tag; the branch name starts with a letter or a digit, and `origin` is this repository with
@@ -204,7 +204,10 @@ build are in [`.claude/rules/docs.md`](./.claude/rules/docs.md).
   `gh pr comment <n> --body "@coderabbitai review"` (or `full review`) and
   `gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "PRRT_..."}) { thread { isResolved } } }'`
   (one thread, no alias, variable or `--jq`; the hook checks the thread belongs to the pull
-  request) on the pull request of the current branch, and a read written
+  request) on the pull request of the current branch,
+  `gh run rerun <run id> --failed` when a pull request started that run (the failed jobs
+  build and test again and publish nothing; a run started any other way, a release for one,
+  still asks), and a read written
   `gh api graphql -f query='...' [--jq '...']`, with no single quote, backslash, `$` or
   backtick inside the query (double quotes are fine), no `$` in the filter and no `mutation`
   (any other form asks), and the reads `gh pr view|list|checks|diff`, `gh release view`,

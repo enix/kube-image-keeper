@@ -42,6 +42,14 @@ case "$1 $2" in
   "api graphql")
     case "$*" in *number=4242*) printf 'PRRT_abc\nPRRT_def\n' ;; esac
     ;;
+  # Run 111 was started by a pull request, run 222 by a manual dispatch (a release).
+  "run view")
+    case "$3" in
+      111) echo pull_request ;;
+      222) echo workflow_dispatch ;;
+      *) exit 1 ;;
+    esac
+    ;;
   *) exit 1 ;;
 esac
 EOF
@@ -138,6 +146,20 @@ check ask "gh api graphql -f query='mutation { resolveReviewThread(input: {threa
 export GH_NO_PR=1
 check ask "gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: \"PRRT_abc\"}) { thread { isResolved } } }'"
 unset GH_NO_PR
+# Running the failed jobs of a pull request's run again is allowed: it publishes nothing. A
+# run started any other way (a release is dispatched by hand) asks, and so does a whole run.
+check allow "gh run rerun 111 --failed"
+check allow "gh run rerun --failed 111"
+check allow "gh run rerun 111 --failed --repo enix/kube-image-keeper"
+check ask "gh run rerun 222 --failed"
+check ask "gh run rerun 999 --failed"
+check ask "gh run rerun 111"
+check ask "gh run rerun 111 --failed --job 5"
+check ask "gh run rerun 111 --failed && git push"
+check ask "gh run rerun 111 --failed --repo other/repo"
+export GH_FAIL=1
+check ask "gh run rerun 111 --failed"
+unset GH_FAIL
 export GH_FAIL=1
 check ask "gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: \"PRRT_abc\"}) { thread { isResolved } } }'"
 unset GH_FAIL
