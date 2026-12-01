@@ -172,8 +172,8 @@ Rejected at admission:
 
 | Field | Description |
 | ----- | ----------- |
-| `status.pods.tracked` / `.rewritten` | Pods selected, and pods carrying at least one standing rewrite by this resource. Neither sums across resources |
-| `status.containers.*` | Containers of the selected pods, partitioned into `untouched`, `rewritten`, `conceded` (another webhook overwrote kuik's rewrite), `stale` (edited after admission) and `noAlternatives` |
+| `status.pods.tracked` / `.rewritten` | Live pods selected carrying at least one tracked container, and pods carrying at least one standing rewrite by this resource. Neither sums across resources |
+| `status.containers.*` | Containers of the selected pods this resource can act on, initContainers included: `tracked`, partitioned into `untouched`, `rewritten`, `conceded` (another webhook overwrote kuik's rewrite), `stale` (edited after admission) and `noAlternatives`. A container is tracked when the webhook routes it (never under `imagePullPolicy: Never`, in a static pod, an ephemeral container, or with an image that does not parse) and its origin (the origin recorded by a standing rewrite, else the image it runs) matches one of the `alternatives` entries; on an `ImageMirror`, when its origin is neither matched by `excludeImages` nor under the mirror's own destination. A container an annotation of this resource names (rewritten, conceded, let go stale or offered no alternative by it) is tracked whatever its image, so a spec edited after admission keeps `tracked` the sum of the five. A covered container another resource rewrote, conceded or let go stale is `untouched` here |
 | `status.activeFallbacks[]` | Origin images this resource currently stands in for, with `rewrittenTo`, `pods` and `since`. Rewrites recorded `OnFailure` only, which includes an `Always` candidate moved last as a known failure ([`demoteKnownFailures`](#rewritepolicy)) |
 | `status.noAlternatives[]` | Images no candidate could serve |
 | `status.concededRewrites[]` / `status.staleRewrites[]` | Rewrites something replaced, with `replacedBy` |

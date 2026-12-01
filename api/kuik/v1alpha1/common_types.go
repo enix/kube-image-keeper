@@ -251,7 +251,8 @@ const (
 // PodCounts are gauges on the living pods a resource selects. Neither field sums across
 // resources: a pod selected by two resources counts in both.
 type PodCounts struct {
-	// tracked counts the pods selected by podSelector and namespaceSelector.
+	// tracked counts the pods selected by podSelector and namespaceSelector that carry at
+	// least one tracked container.
 	Tracked int32 `json:"tracked"`
 
 	// rewritten counts the pods carrying at least one container this resource rewrote whose
@@ -259,13 +260,18 @@ type PodCounts struct {
 	Rewritten int32 `json:"rewritten"`
 }
 
-// ContainerCounts partition the containers of the pods a resource selects into five states.
-// rewritten, conceded and stale are attributed to exactly one resource and sum across them.
+// ContainerCounts partition the containers of the pods a resource selects that it can act on
+// into five states. rewritten, conceded and stale are attributed to exactly one resource and
+// sum across them.
 type ContainerCounts struct {
-	// tracked is untouched + rewritten + conceded + stale + noAlternatives.
+	// tracked counts the containers, initContainers included, the resource can act on: those
+	// the webhook routes (not under imagePullPolicy Never, nor with an image that does not
+	// parse) whose origin it covers, and those an annotation of this resource names, whatever
+	// their image. It is untouched + rewritten + conceded + stale + noAlternatives.
 	Tracked int32 `json:"tracked"`
 
-	// untouched counts the containers no kuik annotation names: the original answered.
+	// untouched counts the tracked containers no annotation of this resource names: the
+	// original answered, or another resource rewrote, conceded or let go stale the container.
 	Untouched int32 `json:"untouched"`
 
 	// rewritten counts the containers this resource rewrote, under either policy.

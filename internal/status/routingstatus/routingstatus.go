@@ -99,11 +99,11 @@ func NewTracker(recorder events.EventRecorder, registerer prometheus.Registerer)
 		recorder: recorder,
 		containers: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "kuik_routing_containers",
-			Help: "Containers of the pods a routing resource selects, by what it did to them",
+			Help: "Containers of the pods a routing resource selects that it can act on, by what it did to them",
 		}, []string{kindLabel, nameLabel, stateLabel}),
 		podsTracked: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "kuik_routing_pods_tracked",
-			Help: "Live pods a routing resource's selectors retain",
+			Help: "Live pods a routing resource's selectors retain, carrying at least one container it can act on",
 		}, resourceLabels),
 		podsRewritten: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "kuik_routing_pods_rewritten",
@@ -197,7 +197,10 @@ type Input struct {
 	Resource routing.Resource
 	// Pods are the live pods the resource selects.
 	Pods []*corev1.Pod
-	// Covers reports whether the resource acts on a container of origin, in canonical form.
+	// Covers reports whether the resource acts on a container of origin: whether the webhook
+	// would consider it for that image. A container no annotation of the resource names is
+	// tracked only when its origin parses and Covers holds for it, and when the webhook routes
+	// it at all (not under imagePullPolicy Never). Nil covers every origin.
 	Covers func(origin imagepath.Reference) bool
 	// Previous is the routing side of the status as last written, `since` being carried
 	// forward from it.
@@ -234,10 +237,15 @@ func (t *Tracker) Report(in Input) kuikv1alpha1.RoutingStatus {
 		if attribution.Static(pod) {
 			continue
 		}
-		pods.Tracked++
-		rewritten := false
+		tracked, rewritten := false, false
 		for _, c := range attribution.Containers(pod) {
 			state := c.StateFor(in.Resource)
+			// A container an annotation of the resource names counts whatever its image now, so
+			// a spec edited after admission keeps the five states summing to tracked.
+			if state == attribution.Untouched && !in.actsOn(c) {
+				continue
+			}
+			tracked = true
 			containers.Tracked++
 			seen = append(seen, observed{pod: pod, container: c, state: state})
 			switch state {
@@ -259,6 +267,9 @@ func (t *Tracker) Report(in Input) kuikv1alpha1.RoutingStatus {
 				containers.NoAlternatives++
 				add(noAlternatives, c.Origin, pod.UID)
 			}
+		}
+		if tracked {
+			pods.Tracked++
 		}
 		if rewritten {
 			pods.Rewritten++
@@ -284,6 +295,16 @@ func (t *Tracker) Report(in Input) kuikv1alpha1.RoutingStatus {
 		seriesStale:     byImage(stales, func(k replacedKey) string { return k.image }),
 	})
 	return status
+}
+
+// actsOn reports whether the resource can act on c: the webhook routes it, and its origin
+// parses and is in the resource's scope.
+func (in Input) actsOn(c attribution.Container) bool {
+	if c.PullPolicy == corev1.PullNever {
+		return false
+	}
+	origin, err := imagepath.Parse(c.Origin)
+	return err == nil && (in.Covers == nil || in.Covers(origin))
 }
 
 func add[K comparable](m map[K]map[types.UID]bool, key K, pod types.UID) {
