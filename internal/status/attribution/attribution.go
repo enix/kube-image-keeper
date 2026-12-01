@@ -18,7 +18,10 @@ import (
 type State string
 
 const (
-	// Untouched is a container no annotation names: the original answered.
+	// Untouched is a container no annotation names: the original answered. A container
+	// another resource rewrote, conceded or let go stale is untouched for every other resource.
+	// The routing side of a status counts it only for a resource that can act on it: see
+	// routingstatus.Input.Covers.
 	Untouched State = "untouched"
 	// Rewritten is a container named by kuik.enix.io/rewrites whose rewrite still stands.
 	Rewritten State = "rewritten"
@@ -45,6 +48,8 @@ type Container struct {
 	// Origin is the reference the container's spec declares, except where a standing kuik
 	// rewrite put Image there: then the rewrite's origin.
 	Origin string
+	// PullPolicy is the container's imagePullPolicy: the webhook never routes one under Never.
+	PullPolicy corev1.PullPolicy
 	// State is what happened to the container, whichever resource did it.
 	State State
 	// Record is the entry naming the container, for Rewritten, Conceded and Stale.
@@ -105,7 +110,7 @@ func Containers(pod *corev1.Pod) []Container {
 
 func container(c corev1.Container, records podrecord.Records) Container {
 	live := normalise(c.Image)
-	result := Container{Name: c.Name, Image: live, Origin: live, State: Untouched}
+	result := Container{Name: c.Name, Image: live, Origin: live, PullPolicy: c.ImagePullPolicy, State: Untouched}
 	if entry, ok := records.Conceded[c.Name]; ok {
 		result.State, result.Record = Conceded, &entry
 		return result

@@ -565,13 +565,17 @@ spec:
                     format: int32
                     type: integer
                   tracked:
-                    description: tracked is untouched + rewritten + conceded + stale
-                      + noAlternatives.
+                    description: |-
+                      tracked counts the containers, initContainers included, the resource can act on: those
+                      the webhook routes (not under imagePullPolicy Never, nor with an image that does not
+                      parse) whose origin it covers, and those an annotation of this resource names, whatever
+                      their image. It is untouched + rewritten + conceded + stale + noAlternatives.
                     format: int32
                     type: integer
                   untouched:
-                    description: 'untouched counts the containers no kuik annotation
-                      names: the original answered.'
+                    description: |-
+                      untouched counts the tracked containers no annotation of this resource names: the
+                      original answered, or another resource rewrote, conceded or let go stale the container.
                     format: int32
                     type: integer
                 required:
@@ -781,8 +785,9 @@ spec:
                     format: int32
                     type: integer
                   tracked:
-                    description: tracked counts the pods selected by podSelector and
-                      namespaceSelector.
+                    description: |-
+                      tracked counts the pods selected by podSelector and namespaceSelector that carry at
+                      least one tracked container.
                     format: int32
                     type: integer
                 required:

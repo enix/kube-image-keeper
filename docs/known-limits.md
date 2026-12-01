@@ -19,6 +19,10 @@ This page lists what the current version of kuik does not do yet, and how to wor
 
 - **Config edited while a process starts**: a process loads the global config file, then watches it only once its manager runs. A file the kubelet updates in that gap of a few seconds is not loaded until the next update: the process runs the config it loaded first, and `kuik_config_last_reload_successful` reads `1` even when the update does not validate. Restart the process after editing the ConfigMap during a rollout, see [Global config file](./configuration.md#global-config-file).
 
+## Routing
+
+- **Namespaces the webhook skips**: the routing side of an `ImageAlternative` or `ImageMirror` status does not read the chart's `webhook.namespaceSelector`. A pod its selectors select in a namespace that selector leaves out still counts in `status.pods.tracked` and `status.containers.tracked`, its covered containers as `untouched`, though the webhook never sees it. Give the resource a `namespaceSelector` that leaves those namespaces out too, see [`status.containers`](./crds.md#status).
+
 ## Mirroring
 
 - **Tag deletion**: a destination that never accepts tag deletion holds a deleted `ImageMirror` until `cleanup.enabled` is set to false, or `cleanup.deleteByDigest` to true when that `ImageMirror` is the only writer of its destination and the destination accepts the deletion of a manifest by digest (otherwise it stays held, with `Ready` `False` and reason `RegistryDeleteUnsupported`, see [An ImageMirror stays Terminating](./guides/troubleshooting.md#an-imagemirror-stays-terminating)), see [Deleting an ImageMirror](./crds.md#deleting-an-imagemirror). Under `cleanup.deleteByDigest`, a destination that refuses the credential (401, 403) for the `HEAD` of a tag shows on a live `ImageMirror` only as a Warning `ImageDeletionFailed` event, with no condition; on a deleted one that refusal, like one for the listing of its tags, shows only in the reconciler logs.
