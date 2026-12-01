@@ -14,7 +14,7 @@
 <!-- A branch root has no relative form, so no-unpinned-repo-urls cannot be satisfied here. -->
 <!-- markdownlint-disable search-replace -->
 > [!IMPORTANT]
-> **kuik v3 is generally available: 3.0.0 is stable and ready for production.** Use it for new installs. There is no migration path from v2 yet: keep your existing installs on v2, see [Upgrading from v2](./docs/installation.md#upgrading-from-v2). v2.3 is maintained on the [`2.3.x`](https://github.com/enix/kube-image-keeper/tree/2.3.x) branch: see its [releases](https://github.com/enix/kube-image-keeper/releases) and its documentation on [kuik.enix.io](https://kuik.enix.io/2.3/).
+> **kuik v3 is not ready for production yet: its custom resources are still `v1alpha1`.** As for an alpha API in Kubernetes, any release may change them: a field of `ImageAlternative`, `ImageMirror` or `ImageMonitor`, or what a status field counts, with the change listed under Breaking changes in its release notes. Once they reach beta, then stable, they follow the [Kubernetes deprecation policy](https://kubernetes.io/docs/reference/using-api/deprecation-policy/). A metric is deprecated before it is removed (see [Metrics](./docs/observability.md#metrics)). Use it for new installs. There is no migration path from v2 yet: keep your existing installs on v2, see [Upgrading from v2](./docs/installation.md#upgrading-from-v2). v2.3 is maintained on the [`2.3.x`](https://github.com/enix/kube-image-keeper/tree/2.3.x) branch: see its [releases](https://github.com/enix/kube-image-keeper/releases) and its documentation on [kuik.enix.io](https://kuik.enix.io/2.3/).
 <!-- markdownlint-enable search-replace -->
 
 [release]: https://github.com/enix/kube-image-keeper/releases
@@ -52,7 +52,7 @@ It relies on three core mechanisms:
 This branch holds **kuik v3**, a rewrite generally available since [3.0.0](https://github.com/enix/kube-image-keeper/releases/tag/v3.0.0):
 
 - [**v3.0 beta**](https://github.com/enix/kube-image-keeper/milestone/7), reached on 2026-10-27: every feature planned for 3.0 is in.
-- [**v3.0 GA**](https://github.com/enix/kube-image-keeper/milestone/5), reached on 2026-11-17 with [3.0.0](https://github.com/enix/kube-image-keeper/releases/tag/v3.0.0): stable, ready for production.
+- [**v3.0 GA**](https://github.com/enix/kube-image-keeper/milestone/5), reached on 2026-11-17 with [3.0.0](https://github.com/enix/kube-image-keeper/releases/tag/v3.0.0).
 - [**v3.1**](https://github.com/enix/kube-image-keeper/milestone/6), next.
 
 | Feature | Status |
@@ -67,7 +67,7 @@ This branch holds **kuik v3**, a rewrite generally available since [3.0.0](https
 | [Private certificate authorities and self-signed certificates](./docs/configuration.md#registry-tls) (`tls`) | Available since 3.0.0-alpha.6 |
 | [Migration from v2](./docs/installation.md#upgrading-from-v2) | None yet: keep existing installs on v2 and use v3 for new installs; a migration path from the latest v2 will follow once v3 is battle-tested ([#749](https://github.com/enix/kube-image-keeper/issues/749)) |
 
-- **Stable version**: v3, for new installs. [v2.3](https://github.com/enix/kube-image-keeper/releases), documented on [kuik.enix.io](https://kuik.enix.io/2.3/), is maintained for existing installs: bug fixes only, until a [migration path](./docs/installation.md#upgrading-from-v2) exists.
+- **Latest version**: v3, for new installs. [v2.3](https://github.com/enix/kube-image-keeper/releases), documented on [kuik.enix.io](https://kuik.enix.io/2.3/), is maintained for existing installs: bug fixes only, until a [migration path](./docs/installation.md#upgrading-from-v2) exists.
 - **v3 specification**: [`docs/v3/`](./docs/v3/), the design as decided before the implementation, kept as a historical record: what kuik does is in the user documentation ([why](./docs/v3/README.md)).
 - **Custom resources**: `ImageAlternative` (routing), `ImageMirror` (copy) and `ImageMonitor` (monitoring), described in the [CRD reference](./docs/crds.md).
 
