@@ -208,7 +208,7 @@ type pacedTransport struct {
 }
 
 func (t *pacedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if pacingKey(req.URL.Host, req.URL.Scheme) == pacingKey(t.host, req.URL.Scheme) {
+	if reaches(req, t.host) {
 		if err := t.pacer.wait(req.Context(), t.series, t.host); err != nil {
 			if req.Body != nil {
 				_ = req.Body.Close()
@@ -237,13 +237,20 @@ func seriesKey(host string) string {
 	return pacingKey(pacingKey(host, schemeHTTPS), "http")
 }
 
-// sourceTransport is transportFor for the requests read from a source registry, paced when
-// c has a pacer.
-func (c *Client) sourceTransport(registry name.Registry, insecure bool) http.RoundTripper {
+// reaches reports whether req goes to host, named as tlsKey does, whether or not req writes
+// the default port of its scheme.
+func reaches(req *http.Request, host string) bool {
+	return pacingKey(req.URL.Host, req.URL.Scheme) == pacingKey(host, req.URL.Scheme)
+}
+
+// sourceTransport is transportFor for the requests read from a source registry for
+// operation: each request sent to its host is counted in HTTPRequestsTotal, and paced when c
+// has a pacer.
+func (c *Client) sourceTransport(registry name.Registry, insecure bool, operation string) http.RoundTripper {
 	next := c.transportFor(registry, insecure)
-	if c.pacer == nil {
-		return next
-	}
 	host := tlsKey(registry.RegistryStr())
-	return &pacedTransport{pacer: c.pacer, host: host, series: seriesKey(host), next: next}
+	if c.pacer != nil {
+		next = &pacedTransport{pacer: c.pacer, host: host, series: seriesKey(host), next: next}
+	}
+	return &countedTransport{host: host, registry: registryHostLabel(registry), operation: operation, next: next}
 }

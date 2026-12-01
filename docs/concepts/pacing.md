@@ -114,9 +114,11 @@ until `requestInterval` has passed since the previous one.
   another index is the exception: its copy can have 2 source requests in flight.
 - **The wait counts against the timeouts**: it runs within `check.timeout` and `copy.timeout`. A
   request still waiting when its timeout ends is never sent, and the check or copy fails as that
-  timeout does. `kuik_registry_requests_total` counts attempts, not HTTP requests: an attempt
-  none of whose requests was sent is not counted, but a check whose ping was sent and whose
-  `HEAD` gave up waiting is. The request that gives up leaves the queue, and the next one goes
+  timeout does. `kuik_registry_http_requests_total` counts the HTTP requests sent, so a request
+  that gave up waiting is not in it
+  ([Registry requests](../observability.md#registry-requests)). The deprecated
+  `kuik_registry_requests_total` counts attempts instead: an attempt none of whose requests was
+  sent is not counted, but a check whose ping was sent and whose `HEAD` gave up waiting is. The request that gives up leaves the queue, and the next one goes
   `requestInterval` after the last request sent: only requests sent count, so a timeout never
   lets the host burst.
 - **Size `check.timeout` for the wait**: kuik does not check that it leaves room for
@@ -179,7 +181,9 @@ for anonymous pulls, the account behind the credential otherwise.
 ## Watching the pace
 
 The reconciler exports each ring's lap, size, the pace of each host and its `requestInterval`,
-listed in [Scheduling health](../observability.md#scheduling-health).
+listed in [Scheduling health](../observability.md#scheduling-health). The rate of
+`kuik_registry_http_requests_total` times `requestInterval` is the share of a host's ceiling in
+use, `1` when every request waits its turn: the query is there too.
 
 The rings of a host take its check windows in turn: with `n` rings on the host, a ring of `i`
 images laps in `i × n × check.interval` at most, whatever the size of the others. That is its

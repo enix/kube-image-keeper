@@ -58,10 +58,12 @@ func (c *Client) check(ctx context.Context, image Endpoint, operation string) (*
 		return nil, err
 	}
 	host := registryLabel(ref)
-	base := c.sourceTransport(ref.Context().Registry, image.Insecure)
+	var base http.RoundTripper
 	if operation == "" {
-		// A mirror destination is never paced.
+		// A mirror destination is never paced nor counted.
 		base = c.transportFor(ref.Context().Registry, image.Insecure)
+	} else {
+		base = c.sourceTransport(ref.Context().Registry, image.Insecure, operation)
 	}
 
 	var descriptor *v1.Descriptor
