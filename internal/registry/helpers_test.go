@@ -48,6 +48,50 @@ func counted(host, operation, result string) float64 {
 	return testutil.ToFloat64(RequestsTotal.WithLabelValues(host, operation, result))
 }
 
+// httpCounted is kuik_registry_http_requests_total of host under operation, by code.
+func httpCounted(host, operation string) map[string]float64 {
+	counts := map[string]float64{}
+	for _, m := range collected(HTTPRequestsTotal) {
+		labels := map[string]string{}
+		for _, label := range m.GetLabel() {
+			labels[label.GetName()] = label.GetValue()
+		}
+		if labels["registry"] == host && labels["operation"] == operation {
+			counts[labels["code"]] += m.GetCounter().GetValue()
+		}
+	}
+	return counts
+}
+
+// httpCountedFor sums kuik_registry_http_requests_total over every series of host.
+func httpCountedFor(host string) float64 {
+	var total float64
+	for _, operation := range []string{operationCheck, operationCopy} {
+		for _, n := range httpCounted(host, operation) {
+			total += n
+		}
+	}
+	return total
+}
+
+// collected returns every series c holds.
+func collected(c prometheus.Collector) []*dto.Metric {
+	ch := make(chan prometheus.Metric, 100)
+	go func() {
+		c.Collect(ch)
+		close(ch)
+	}()
+	var series []*dto.Metric
+	for metric := range ch {
+		m := &dto.Metric{}
+		if err := metric.Write(m); err != nil {
+			panic(err)
+		}
+		series = append(series, m)
+	}
+	return series
+}
+
 // countedFor sums kuik_registry_requests_total over every series of host.
 func countedFor(host string) float64 {
 	ch := make(chan prometheus.Metric, 100)

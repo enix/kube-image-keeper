@@ -27,6 +27,11 @@ var RequestsTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
 		"(Ok, or the reason that request produced: ManifestNotFound, Unauthorized, QuotaExceeded, Unreachable)",
 }, []string{"registry", "operation", "result"})
 
+// HTTPRequestsTotal is a stub, counting nothing yet.
+var HTTPRequestsTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
+	Name: "kuik_registry_http_requests_total",
+}, []string{"registry", "operation", "code"})
+
 // RegisterMetrics registers RequestsTotal on registerer. Several readers of one process share
 // the counter, so a registration already done is no error.
 func RegisterMetrics(registerer prometheus.Registerer) error {

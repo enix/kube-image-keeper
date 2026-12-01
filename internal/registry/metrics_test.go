@@ -32,4 +32,26 @@ var _ = Describe("RegisterMetrics", func() {
 		}
 		Expect(served).To(Equal(1.0))
 	})
+
+	It("serves kuik_registry_http_requests_total on the registerer", func() {
+		metrics := prometheus.NewRegistry()
+		Expect(RegisterMetrics(metrics)).To(Succeed())
+		reg := newRegistry()
+		reg.Push("app:v1", registrytest.Image())
+
+		_, err := NewClient().Check(ctx, endpoint(reg, "app:v1"))
+		Expect(err).NotTo(HaveOccurred())
+
+		families, err := metrics.Gather()
+		Expect(err).NotTo(HaveOccurred())
+		var served float64
+		for _, family := range families {
+			if family.GetName() == "kuik_registry_http_requests_total" {
+				for _, m := range family.GetMetric() {
+					served += m.GetCounter().GetValue()
+				}
+			}
+		}
+		Expect(served).To(BeNumerically(">=", 2))
+	})
 })
