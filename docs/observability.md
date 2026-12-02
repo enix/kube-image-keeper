@@ -425,7 +425,7 @@ carrying a description of what it shows and what it cannot:
   [Registry pacing](./concepts/pacing.md): one row per registry, unfolding into its rings, with
   each ring's last lap and lap in progress against the longest the rings sharing its host allow;
   its size and last lap side by side, the intervals and the `requestInterval` each host is read
-  at, the copy budget.
+  at, the copy budget and the copy windows of each host by result.
 - **Processes**: the webhook admission latency over the time range, the calls of the API server
   to the webhook by code (read from the API server's own metrics), the reconcile errors and
   workqueues, the secret syncer applies, the status lists, fullest first, the rejected reloads

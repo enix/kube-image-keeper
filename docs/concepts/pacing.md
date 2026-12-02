@@ -212,7 +212,7 @@ sum without (result) (increase(kuik_registry_copy_windows_total[1h]))
 - **`Busy` windows**: copies outlast `copy.interval`. A shorter interval changes nothing; a
   `requestInterval` that slows each copy down shows here too.
 - **`Failed` windows**: the host or the destination refuses copies, see
-  `status.failedImageCopies` and `kuik_registry_requests_total` for the reason. A source that hands
+  `status.failedImageCopies` and `kuik_image_copy_failed` for the reason. A source that hands
   an image over to an alternative counts `Failed` on its own host, and the alternative's host
   counts the copy.
 - **`Idle` windows while images are pending**: usually, every pending image waits after a failed
