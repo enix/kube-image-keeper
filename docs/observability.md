@@ -412,7 +412,7 @@ carrying a description of what it shows and what it cannot:
 - **Overview**: the processes (replicas up, leader, config rejected, version), the health
   figures of the resources, the images and the routing, every anomaly by family and in one
   table grouped by family, the registries by host and result.
-- **Routing**: the share of the containers each resource selects by state and of its pods it
+- **Routing**: the share of the containers each resource can act on by state and of its pods it
   rewrote, its reach against its scope, the live pods of each exhausted candidate, active
   fallback, conceded and stale rewrite, the rewrites by policy.
 - **Mirror**: what each `ImageMirror` holds at its destination against what it wants, the

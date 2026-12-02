@@ -2120,7 +2120,7 @@
         "spec": {
           "id": 17,
           "title": "Containers by state",
-          "description": "Containers of the pods each resource selects, by state, as a share (untouched in grey). The tooltip gives the counts.",
+          "description": "Containers each resource can act on, in the pods it selects: those whose origin it covers, or that one of its annotations names. By state, as a share (untouched in grey). The tooltip gives the counts.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2271,6 +2271,18 @@
                 "overrides": [
                   {
                     "matcher": {
+                      "id": "byType",
+                      "options": "number"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.axisPlacement",
+                        "value": "hidden"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
                       "id": "byName",
                       "options": "rewritten"
                     },
@@ -2355,7 +2367,7 @@
         "spec": {
           "id": 18,
           "title": "Reach vs scope",
-          "description": "Live pods each resource selects (scope), those carrying a rewrite by it (reach), and the ratio. Under Always near 100 % is nominal; under OnFailure near 0 % is.",
+          "description": "Live pods each resource selects that hold a container it can act on (scope), those carrying a rewrite by it (reach), and the ratio. Under Always near 100 % is nominal; under OnFailure near 0 % is.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2698,7 +2710,7 @@
         "spec": {
           "id": 69,
           "title": "Pods rewritten",
-          "description": "Live pods each resource selects that carry a rewrite by it, as a share (others in grey). Under Always a short green bar is an incident; under OnFailure a long one means origins did not answer.",
+          "description": "Live pods holding a container each resource can act on that carry a rewrite by it, as a share (others in grey), the tooltip giving the counts. Under Always a short green bar is an incident; under OnFailure a long one means origins did not answer.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -2844,6 +2856,18 @@
                   }
                 },
                 "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byType",
+                      "options": "number"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.axisPlacement",
+                        "value": "hidden"
+                      }
+                    ]
+                  },
                   {
                     "matcher": {
                       "id": "byName",
