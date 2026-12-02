@@ -6401,7 +6401,7 @@
                   "showLineNumbers": false,
                   "showMiniMap": false
                 },
-                "content": "kuik sends at most one request per window to each registry (`check.interval`, `copy.interval`), to stay under its quota.\n\nEach resource checks its images in a **ring** per host, one image per window: alone on its host, a lap lasts images × interval. The rings of a host take its windows in turn, so with n rings a lap lasts up to n times that: the shared lap. The Rings table compares the last lap and the lap in progress of each ring with its shared lap: up to 100 % the ring keeps pace, above it lost windows.\n\nReference: [Registry pacing](https://kuik.enix.io/concepts/pacing/).",
+                "content": "kuik starts at most one check per check window and one copy per copy window on each registry (`check.interval`, `copy.interval`), to stay under its quota. A `requestInterval` also spaces every request it sends to a host.\n\nEach resource checks its images in a **ring** per host, one image per window: alone on its host, a lap lasts images × interval. The rings of a host take its windows in turn, so with n rings a lap lasts up to n times that: the shared lap. The Rings table compares the last lap and the lap in progress of each ring with its shared lap: up to 100 % the ring keeps pace, above it lost windows.\n\nReference: [Registry pacing](https://kuik.enix.io/concepts/pacing/).",
                 "mode": "markdown"
               },
               "fieldConfig": {
@@ -9539,6 +9539,126 @@
             }
           }
         }
+      },
+      "panel-5-3-4": {
+        "kind": "Panel",
+        "spec": {
+          "id": 75,
+          "title": "requestInterval ceiling in use",
+          "description": "Share of each host's requestInterval ceiling the reconciler's HTTP requests use: requests per second times requestInterval. At 100 % every request waits its turn, and checks and copies of the host slow down. Only hosts with a requestInterval. The webhook's requests are left out: they are not spaced.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "$datasource"
+                      },
+                      "spec": {
+                        "expr": "sum without (instance, pod, endpoint, container, service, operation, code) (rate(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__rate_interval]) and on (cluster, instance) kuik_reconcile_failing_items{cluster=\"$cluster\", controller=\"kuik-imagemonitor\"}) * max without (instance, pod, endpoint, container, service) (kuik_registry_request_interval_seconds{cluster=\"$cluster\", registry=~\"$registry\"} > 0)",
+                        "instant": false,
+                        "legendFormat": "{{registry}}",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.2.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 0.8,
+                        "color": "orange"
+                      },
+                      {
+                        "value": 1,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "line",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 1,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "never",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "line+area"
+                    }
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
       }
     },
     "layout": {
@@ -10593,7 +10713,7 @@
                         "layout": {
                           "kind": "AutoGridLayout",
                           "spec": {
-                            "maxColumnCount": 3,
+                            "maxColumnCount": 2,
                             "columnWidthMode": "standard",
                             "rowHeightMode": "standard",
                             "items": [
@@ -10621,6 +10741,15 @@
                                   "element": {
                                     "kind": "ElementReference",
                                     "name": "panel-5-3-3"
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-5-3-4"
                                   }
                                 }
                               }
