@@ -369,8 +369,8 @@ groups:
     rules:
       - alert: KuikSecretApplyFailing
         expr: >-
-          sum without (instance, pod, endpoint, container, service) (
-            rate(kuik_secret_applies_total{result="Failed"}[15m])
+          max without (instance, pod, endpoint, container, service) (
+            max_over_time(kuik_reconcile_failing_items{controller="kuik-secret-syncer"}[5m])
           ) > 0
         for: 15m
         labels:
@@ -378,9 +378,9 @@ groups:
         annotations:
           summary: The secret syncer fails to write pull Secrets.
           description: >-
-            Pods of the affected namespaces will fail to pull. The PullSecretInjectionFailed event
-            on the resource gives the namespace and the reason. Check the RBAC of the secret syncer
-            and the admission policies of those namespaces.
+            {{ $value }} pull Secrets cannot be written: pods of their namespaces will fail to pull.
+            The Reconciler error lines of the secret syncer logs give the errors. Check the RBAC of
+            the secret syncer and the admission policies of the namespaces.
       - alert: KuikSecretApplyFlapping
         expr: >-
           sum without (instance, pod, endpoint, container, service, result) (
@@ -419,9 +419,8 @@ groups:
             slows down with it. Lower webhook.availabilityCheck.timeout in the global config first.
       - alert: KuikReconcileErrors
         expr: >-
-          sum without (instance, pod, endpoint, container, service) (
-            rate(controller_runtime_reconcile_errors_total[15m])
-            and on (cluster, instance) kuik_build_info
+          max without (instance, pod, endpoint, container, service) (
+            max_over_time(kuik_reconcile_failing_items{controller!="kuik-secret-syncer"}[5m])
           ) > 0
         for: 15m
         labels:
@@ -429,8 +428,9 @@ groups:
         annotations:
           summary: A kuik controller returns errors.
           description: >-
-            The {{ $labels.controller }} controller fails its reconciliations: the statuses of its
-            kind go stale. Read the Reconciler error lines of the logs.
+            {{ $value }} resources of the {{ $labels.controller }} controller fail their
+            reconciliation: their statuses go stale. Read the Reconciler error lines of the
+            reconciler logs.
       - alert: KuikWorkqueueBacklog
         expr: >-
           max without (instance, pod, endpoint, container, service) (
