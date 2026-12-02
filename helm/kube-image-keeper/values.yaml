@@ -470,8 +470,8 @@ monitoring:
     # of the alerts; any other label a relabeling adds reaches them. Must name at least one label
     targetLabels: [instance, pod, endpoint, container, service]
     # The thresholds that can be changed. The other rules use fixed values: presence, a ratio
-    # (half the requests unanswered), or a multiple of an interval of the global config kuik
-    # exports (a lap over twice its shared lap).
+    # (half the requests changing something), or a multiple of an interval of the global config
+    # kuik exports (a lap over twice its shared lap).
     thresholds:
       # -- KuikManyOriginsUnavailable: unavailable origins of one resource on one host, above
       # which it is no longer image rotation
@@ -489,6 +489,10 @@ monitoring:
       webhookLatencyP99Seconds: 1
       # -- KuikWorkqueueBacklog: seconds an item of a reconciler workqueue may stay in progress
       workqueueBacklogSeconds: 300
+      # -- KuikRegistryUnreachable: images of one host failing their check as Unreachable, above
+      # which it alerts, whatever the share of its images they are. Half the images of its rings
+      # alerts too, for a host with fewer
+      registryUnreachableImages: 4
   # The Grafana dashboard, files/dashboard-kuik.json, delivered as a ConfigMap for the Grafana
   # sidecar. Schema v2 (dynamic dashboards): Grafana 13 or later.
   dashboard:
