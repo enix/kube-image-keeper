@@ -1726,395 +1726,6 @@
           }
         }
       },
-      "panel-1-4-1": {
-        "kind": "Panel",
-        "spec": {
-          "id": 13,
-          "title": "Requests by host and result (time range)",
-          "description": "Requests sent to each source registry over the time range, by result, and the share without an Ok. The volume follows the pacing: read which results a host answers, not how many. ManifestNotFound counts as a failure.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "$datasource"
-                      },
-                      "spec": {
-                        "expr": "sum by (registry, result) (increase(kuik_registry_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range])) or label_replace((sum by (registry) (increase(kuik_registry_requests_total{cluster=\"$cluster\", registry=~\"$registry\", result!=\"Ok\"}[$__range])) or 0 * sum by (registry) (increase(kuik_registry_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range]))) / (sum by (registry) (increase(kuik_registry_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range])) > 0), \"result\", \"Failure\", \"\", \"\")",
-                        "format": "table",
-                        "instant": true,
-                        "legendFormat": "__auto",
-                        "range": false
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [
-                {
-                  "kind": "Transformation",
-                  "group": "groupingToMatrix",
-                  "spec": {
-                    "options": {
-                      "columnField": "result",
-                      "rowField": "registry",
-                      "valueField": "Value"
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "organize",
-                  "spec": {
-                    "options": {
-                      "excludeByName": {},
-                      "indexByName": {
-                        "Failure": 6,
-                        "ManifestNotFound": 2,
-                        "Ok": 1,
-                        "QuotaExceeded": 4,
-                        "Unauthorized": 3,
-                        "Unreachable": 5,
-                        "registry\\result": 0
-                      },
-                      "renameByName": {
-                        "registry\\result": "registry"
-                      }
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "sortBy",
-                  "spec": {
-                    "options": {
-                      "sort": [
-                        {
-                          "desc": true,
-                          "field": "Failure"
-                        }
-                      ]
-                    }
-                  }
-                }
-              ],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "table",
-            "version": "13.2.1",
-            "spec": {
-              "options": {
-                "cellHeight": "sm",
-                "showHeader": true
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "unit": "none",
-                  "decimals": 0,
-                  "thresholds": {
-                    "mode": "absolute",
-                    "steps": [
-                      {
-                        "value": 0,
-                        "color": "green"
-                      },
-                      {
-                        "value": 80,
-                        "color": "red"
-                      }
-                    ]
-                  },
-                  "custom": {
-                    "align": "auto",
-                    "cellOptions": {
-                      "type": "auto"
-                    },
-                    "footer": {
-                      "reducers": []
-                    },
-                    "inspect": false
-                  }
-                },
-                "overrides": [
-                  {
-                    "matcher": {
-                      "id": "byRegexp",
-                      "options": "^(?!registry$|Ok$|Failure$).+"
-                    },
-                    "properties": [
-                      {
-                        "id": "custom.cellOptions",
-                        "value": {
-                          "type": "color-text"
-                        }
-                      },
-                      {
-                        "id": "color",
-                        "value": {
-                          "mode": "thresholds"
-                        }
-                      },
-                      {
-                        "id": "thresholds",
-                        "value": {
-                          "mode": "absolute",
-                          "steps": [
-                            {
-                              "color": "text",
-                              "value": 0
-                            },
-                            {
-                              "color": "orange",
-                              "value": 0.5
-                            }
-                          ]
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "Failure"
-                    },
-                    "properties": [
-                      {
-                        "id": "unit",
-                        "value": "percentunit"
-                      },
-                      {
-                        "id": "decimals",
-                        "value": 1
-                      },
-                      {
-                        "id": "custom.cellOptions",
-                        "value": {
-                          "mode": "basic",
-                          "type": "color-background"
-                        }
-                      },
-                      {
-                        "id": "color",
-                        "value": {
-                          "mode": "thresholds"
-                        }
-                      },
-                      {
-                        "id": "thresholds",
-                        "value": {
-                          "mode": "absolute",
-                          "steps": [
-                            {
-                              "color": "green",
-                              "value": 0
-                            },
-                            {
-                              "color": "orange",
-                              "value": 0.000001
-                            },
-                            {
-                              "color": "red",
-                              "value": 0.5
-                            }
-                          ]
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byType",
-                      "options": "string"
-                    },
-                    "properties": [
-                      {
-                        "id": "filterable",
-                        "value": false
-                      },
-                      {
-                        "id": "custom.filterable",
-                        "value": false
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byType",
-                      "options": "string",
-                      "scope": "nested"
-                    },
-                    "properties": [
-                      {
-                        "id": "filterable",
-                        "value": false
-                      },
-                      {
-                        "id": "custom.filterable",
-                        "value": false
-                      }
-                    ]
-                  }
-                ]
-              }
-            }
-          }
-        }
-      },
-      "panel-1-4-2": {
-        "kind": "Panel",
-        "spec": {
-          "id": 14,
-          "title": "Failure rate by host",
-          "description": "Share of the requests to each host without an Ok, over time: green when all succeed, orange from the first failure, red from one in two. A window without any request keeps the previous state.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "$datasource"
-                      },
-                      "spec": {
-                        "expr": "(sum without (instance, pod, endpoint, container, service, job, operation, result) (rate(kuik_registry_requests_total{cluster=\"$cluster\", registry=~\"$registry\", result!=\"Ok\"}[$__rate_interval])) or 0 * sum without (instance, pod, endpoint, container, service, job, operation, result) (rate(kuik_registry_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__rate_interval]))) / (sum without (instance, pod, endpoint, container, service, job, operation, result) (rate(kuik_registry_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__rate_interval])) > 0)",
-                        "instant": false,
-                        "legendFormat": "{{registry}}",
-                        "range": true
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "state-timeline",
-            "version": "13.2.1",
-            "spec": {
-              "options": {
-                "alignValue": "left",
-                "legend": {
-                  "displayMode": "list",
-                  "placement": "bottom",
-                  "showLegend": true
-                },
-                "mergeValues": true,
-                "rowHeight": 0.9,
-                "showValue": "never",
-                "tooltip": {
-                  "hideZeros": false,
-                  "mode": "single",
-                  "sort": "none"
-                }
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "unit": "percentunit",
-                  "decimals": 1,
-                  "min": 0,
-                  "max": 1,
-                  "mappings": [
-                    {
-                      "type": "range",
-                      "options": {
-                        "from": 0.5,
-                        "to": 1,
-                        "result": {
-                          "text": "Half or more failing",
-                          "color": "red",
-                          "index": 0
-                        }
-                      }
-                    },
-                    {
-                      "type": "range",
-                      "options": {
-                        "from": 0,
-                        "to": 0,
-                        "result": {
-                          "text": "All Ok",
-                          "color": "green",
-                          "index": 1
-                        }
-                      }
-                    },
-                    {
-                      "type": "range",
-                      "options": {
-                        "from": 0,
-                        "to": 1,
-                        "result": {
-                          "text": "Some failing",
-                          "color": "orange",
-                          "index": 2
-                        }
-                      }
-                    }
-                  ],
-                  "thresholds": {
-                    "mode": "absolute",
-                    "steps": [
-                      {
-                        "value": 0,
-                        "color": "green"
-                      },
-                      {
-                        "value": 0.000001,
-                        "color": "orange"
-                      },
-                      {
-                        "value": 0.5,
-                        "color": "red"
-                      }
-                    ]
-                  },
-                  "color": {
-                    "mode": "fixed",
-                    "fixedColor": "green"
-                  },
-                  "custom": {
-                    "axisPlacement": "auto",
-                    "fillOpacity": 70,
-                    "hideFrom": {
-                      "legend": false,
-                      "tooltip": false,
-                      "viz": false
-                    },
-                    "insertNulls": false,
-                    "lineWidth": 0,
-                    "spanNulls": true
-                  }
-                },
-                "overrides": []
-              }
-            }
-          }
-        }
-      },
       "panel-2-1-1": {
         "kind": "Panel",
         "spec": {
@@ -7712,238 +7323,6 @@
           }
         }
       },
-      "panel-5-4-3": {
-        "kind": "Panel",
-        "spec": {
-          "id": 55,
-          "title": "Failed requests (time range)",
-          "description": "Requests without an Ok over the time range, by host, operation and result, and their share of that operation's requests to the host: what wastes the windows of a host.",
-          "links": [],
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "$datasource"
-                      },
-                      "spec": {
-                        "expr": "round(sum by (registry, operation, result) (increase(kuik_registry_requests_total{cluster=\"$cluster\", registry=~\"$registry\", result!=\"Ok\"}[$__range]))) > 0",
-                        "format": "table",
-                        "instant": true,
-                        "legendFormat": "__auto",
-                        "range": false
-                      }
-                    },
-                    "refId": "A",
-                    "hidden": false
-                  }
-                },
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "query": {
-                      "kind": "DataQuery",
-                      "group": "prometheus",
-                      "version": "v0",
-                      "datasource": {
-                        "name": "$datasource"
-                      },
-                      "spec": {
-                        "expr": "sum by (registry, operation, result) (increase(kuik_registry_requests_total{cluster=\"$cluster\", registry=~\"$registry\", result!=\"Ok\"}[$__range])) / ignoring (result) group_left sum by (registry, operation) (increase(kuik_registry_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range])) > 0",
-                        "format": "table",
-                        "instant": true,
-                        "legendFormat": "__auto",
-                        "range": false
-                      }
-                    },
-                    "refId": "B",
-                    "hidden": false
-                  }
-                }
-              ],
-              "transformations": [
-                {
-                  "kind": "Transformation",
-                  "group": "merge",
-                  "spec": {
-                    "options": {}
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "organize",
-                  "spec": {
-                    "options": {
-                      "excludeByName": {
-                        "Time": true
-                      },
-                      "indexByName": {
-                        "registry": 0,
-                        "operation": 1,
-                        "result": 2,
-                        "Value #A": 3,
-                        "Value #B": 4
-                      },
-                      "renameByName": {
-                        "Value #A": "failed",
-                        "Value #B": "share"
-                      }
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "sortBy",
-                  "spec": {
-                    "options": {
-                      "sort": [
-                        {
-                          "desc": true,
-                          "field": "failed"
-                        }
-                      ]
-                    }
-                  }
-                }
-              ],
-              "queryOptions": {}
-            }
-          },
-          "vizConfig": {
-            "kind": "VizConfig",
-            "group": "table",
-            "version": "13.2.1",
-            "spec": {
-              "options": {
-                "cellHeight": "sm",
-                "showHeader": true
-              },
-              "fieldConfig": {
-                "defaults": {
-                  "thresholds": {
-                    "mode": "absolute",
-                    "steps": [
-                      {
-                        "value": 0,
-                        "color": "green"
-                      }
-                    ]
-                  },
-                  "color": {
-                    "mode": "thresholds"
-                  },
-                  "custom": {
-                    "align": "auto",
-                    "cellOptions": {
-                      "type": "auto"
-                    },
-                    "footer": {
-                      "reducers": []
-                    },
-                    "inspect": false
-                  }
-                },
-                "overrides": [
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "failed"
-                    },
-                    "properties": [
-                      {
-                        "id": "unit",
-                        "value": "short"
-                      },
-                      {
-                        "id": "decimals",
-                        "value": 0
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "share"
-                    },
-                    "properties": [
-                      {
-                        "id": "unit",
-                        "value": "percentunit"
-                      },
-                      {
-                        "id": "decimals",
-                        "value": 1
-                      },
-                      {
-                        "id": "custom.cellOptions",
-                        "value": {
-                          "type": "color-text"
-                        }
-                      },
-                      {
-                        "id": "thresholds",
-                        "value": {
-                          "mode": "absolute",
-                          "steps": [
-                            {
-                              "value": 0,
-                              "color": "orange"
-                            },
-                            {
-                              "value": 0.5,
-                              "color": "red"
-                            }
-                          ]
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byType",
-                      "options": "string"
-                    },
-                    "properties": [
-                      {
-                        "id": "filterable",
-                        "value": false
-                      },
-                      {
-                        "id": "custom.filterable",
-                        "value": false
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byType",
-                      "options": "string",
-                      "scope": "nested"
-                    },
-                    "properties": [
-                      {
-                        "id": "filterable",
-                        "value": false
-                      },
-                      {
-                        "id": "custom.filterable",
-                        "value": false
-                      }
-                    ]
-                  }
-                ]
-              }
-            }
-          }
-        }
-      },
       "panel-6-1-1": {
         "kind": "Panel",
         "spec": {
@@ -9659,6 +9038,766 @@
             }
           }
         }
+      },
+      "panel-5-5-1": {
+        "kind": "Panel",
+        "spec": {
+          "id": 76,
+          "title": "Requests by host and code (time range)",
+          "description": "HTTP requests sent to each source registry over the time range, by code, and the share of failures: 429, 5xx, or error when no response came back. 4xx is not a failure: a registry with token authentication answers the ping of each check with 401, and a missing manifest is a 404 that Failing images by host and reason names. The volume follows the pacing: read which codes a host answers, not how many. The webhook's requests count too.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "$datasource"
+                      },
+                      "spec": {
+                        "expr": "sum by (registry, code) (increase(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range])) or label_replace((sum by (registry) (increase(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\", code=~\"429|5xx|error\"}[$__range])) or 0 * sum by (registry) (increase(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range]))) / (sum by (registry) (increase(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range])) > 0), \"code\", \"Failure\", \"\", \"\")",
+                        "format": "table",
+                        "instant": true,
+                        "legendFormat": "__auto",
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [
+                {
+                  "kind": "Transformation",
+                  "group": "groupingToMatrix",
+                  "spec": {
+                    "options": {
+                      "columnField": "code",
+                      "rowField": "registry",
+                      "valueField": "Value"
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "organize",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {},
+                      "indexByName": {
+                        "registry\\code": 0,
+                        "2xx": 1,
+                        "3xx": 2,
+                        "4xx": 3,
+                        "429": 4,
+                        "5xx": 5,
+                        "error": 6,
+                        "Failure": 7
+                      },
+                      "renameByName": {
+                        "registry\\code": "registry"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "sortBy",
+                  "spec": {
+                    "options": {
+                      "sort": [
+                        {
+                          "desc": true,
+                          "field": "Failure"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "table",
+            "version": "13.2.1",
+            "spec": {
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "decimals": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "footer": {
+                      "reducers": []
+                    },
+                    "inspect": false
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byRegexp",
+                      "options": "^(429|5xx|error)$"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-text"
+                        }
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "thresholds"
+                        }
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {
+                              "color": "text",
+                              "value": 0
+                            },
+                            {
+                              "color": "orange",
+                              "value": 0.5
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Failure"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "percentunit"
+                      },
+                      {
+                        "id": "decimals",
+                        "value": 1
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "mode": "basic",
+                          "type": "color-background"
+                        }
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "thresholds"
+                        }
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {
+                              "color": "green",
+                              "value": 0
+                            },
+                            {
+                              "color": "orange",
+                              "value": 0.000001
+                            },
+                            {
+                              "color": "red",
+                              "value": 0.5
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byType",
+                      "options": "string"
+                    },
+                    "properties": [
+                      {
+                        "id": "filterable",
+                        "value": false
+                      },
+                      {
+                        "id": "custom.filterable",
+                        "value": false
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byType",
+                      "options": "string",
+                      "scope": "nested"
+                    },
+                    "properties": [
+                      {
+                        "id": "filterable",
+                        "value": false
+                      },
+                      {
+                        "id": "custom.filterable",
+                        "value": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-5-5-2": {
+        "kind": "Panel",
+        "spec": {
+          "id": 55,
+          "title": "Failed requests (time range)",
+          "description": "HTTP requests answered 429 or 5xx, or with no response (error), over the time range, by host, operation and code, and their share of that operation's requests to the host: what wastes the windows of a host. 4xx is left out, see Requests by host and code.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "$datasource"
+                      },
+                      "spec": {
+                        "expr": "round(sum by (registry, operation, code) (increase(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\", code=~\"429|5xx|error\"}[$__range]))) > 0",
+                        "format": "table",
+                        "instant": true,
+                        "legendFormat": "__auto",
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "$datasource"
+                      },
+                      "spec": {
+                        "expr": "sum by (registry, operation, code) (increase(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\", code=~\"429|5xx|error\"}[$__range])) / ignoring (code) group_left sum by (registry, operation) (increase(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range])) > 0",
+                        "format": "table",
+                        "instant": true,
+                        "legendFormat": "__auto",
+                        "range": false
+                      }
+                    },
+                    "refId": "B",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [
+                {
+                  "kind": "Transformation",
+                  "group": "merge",
+                  "spec": {
+                    "options": {}
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "organize",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {
+                        "Time": true
+                      },
+                      "indexByName": {
+                        "registry": 0,
+                        "operation": 1,
+                        "code": 2,
+                        "Value #A": 3,
+                        "Value #B": 4
+                      },
+                      "renameByName": {
+                        "Value #A": "failed",
+                        "Value #B": "share"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "sortBy",
+                  "spec": {
+                    "options": {
+                      "sort": [
+                        {
+                          "desc": true,
+                          "field": "failed"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "table",
+            "version": "13.2.1",
+            "spec": {
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "footer": {
+                      "reducers": []
+                    },
+                    "inspect": false
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "failed"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "short"
+                      },
+                      {
+                        "id": "decimals",
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "share"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "percentunit"
+                      },
+                      {
+                        "id": "decimals",
+                        "value": 1
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-text"
+                        }
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {
+                              "value": 0,
+                              "color": "orange"
+                            },
+                            {
+                              "value": 0.5,
+                              "color": "red"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byType",
+                      "options": "string"
+                    },
+                    "properties": [
+                      {
+                        "id": "filterable",
+                        "value": false
+                      },
+                      {
+                        "id": "custom.filterable",
+                        "value": false
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byType",
+                      "options": "string",
+                      "scope": "nested"
+                    },
+                    "properties": [
+                      {
+                        "id": "filterable",
+                        "value": false
+                      },
+                      {
+                        "id": "custom.filterable",
+                        "value": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-1-4-1": {
+        "kind": "Panel",
+        "spec": {
+          "id": 13,
+          "title": "Failing images by host and reason",
+          "description": "Images whose last check or copy failed, by host and reason, each counted once whatever the resources tracking it: an origin or alternative failing its check (ManifestNotFound: gone upstream), a copy failing on its source or destination. A verdict changes when the ring or the copy reaches the image, so this follows the pace; Requests by host and code in the Pacing tab reacts at once.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "$datasource"
+                      },
+                      "spec": {
+                        "expr": "count by (registry, reason) (max by (image, registry, reason) (kuik_image_origin_unavailable{cluster=\"$cluster\", registry=~\"$registry\", state=~\"$state\"}) or max by (image, registry, reason) (kuik_image_alternative_unavailable{cluster=\"$cluster\", registry=~\"$registry\", state=~\"$state\"}) or max by (image, registry, reason) (kuik_image_copy_failed{cluster=\"$cluster\", registry=~\"$registry\"}))",
+                        "format": "table",
+                        "instant": true,
+                        "legendFormat": "__auto",
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [
+                {
+                  "kind": "Transformation",
+                  "group": "groupingToMatrix",
+                  "spec": {
+                    "options": {
+                      "columnField": "reason",
+                      "rowField": "registry",
+                      "valueField": "Value"
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "organize",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {},
+                      "indexByName": {
+                        "registry\\reason": 0,
+                        "ManifestNotFound": 1,
+                        "SourceNotFound": 2,
+                        "Unauthorized": 3,
+                        "QuotaExceeded": 4,
+                        "Unreachable": 5,
+                        "SourceUnreachable": 6,
+                        "DestinationUnreachable": 7,
+                        "PushRejected": 8
+                      },
+                      "renameByName": {
+                        "registry\\reason": "registry"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "sortBy",
+                  "spec": {
+                    "options": {
+                      "sort": [
+                        {
+                          "desc": true,
+                          "field": "ManifestNotFound"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "table",
+            "version": "13.2.1",
+            "spec": {
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "decimals": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "footer": {
+                      "reducers": []
+                    },
+                    "inspect": false
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byType",
+                      "options": "string"
+                    },
+                    "properties": [
+                      {
+                        "id": "filterable",
+                        "value": false
+                      },
+                      {
+                        "id": "custom.filterable",
+                        "value": false
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byType",
+                      "options": "string",
+                      "scope": "nested"
+                    },
+                    "properties": [
+                      {
+                        "id": "filterable",
+                        "value": false
+                      },
+                      {
+                        "id": "custom.filterable",
+                        "value": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-1-4-2": {
+        "kind": "Panel",
+        "spec": {
+          "id": 14,
+          "title": "Failing images by host",
+          "description": "Images whose last check or copy failed, by host, over time, each counted once whatever its reasons and the resources tracking it: when the trouble started.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "$datasource"
+                      },
+                      "spec": {
+                        "expr": "count without (image) (max without (instance, pod, endpoint, container, service, kind, name, reason, state) (kuik_image_origin_unavailable{cluster=\"$cluster\", registry=~\"$registry\", state=~\"$state\"}) or max without (instance, pod, endpoint, container, service, kind, name, derived_from, via, reason, state) (kuik_image_alternative_unavailable{cluster=\"$cluster\", registry=~\"$registry\", state=~\"$state\"}) or max without (instance, pod, endpoint, container, service, kind, name, reason) (kuik_image_copy_failed{cluster=\"$cluster\", registry=~\"$registry\"}))",
+                        "instant": false,
+                        "legendFormat": "{{registry}}",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.2.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 1,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "never",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "normal"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  },
+                  "decimals": 0
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
       }
     },
     "layout": {
@@ -10766,7 +10905,7 @@
                         "layout": {
                           "kind": "AutoGridLayout",
                           "spec": {
-                            "maxColumnCount": 2,
+                            "maxColumnCount": 3,
                             "columnWidthMode": "standard",
                             "rowHeightMode": "standard",
                             "items": [
@@ -10796,13 +10935,39 @@
                                     "name": "panel-5-4-2"
                                   }
                                 }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "kind": "RowsLayoutRow",
+                      "spec": {
+                        "title": "Requests",
+                        "collapse": false,
+                        "layout": {
+                          "kind": "AutoGridLayout",
+                          "spec": {
+                            "maxColumnCount": 2,
+                            "columnWidthMode": "standard",
+                            "rowHeightMode": "standard",
+                            "items": [
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-5-5-1"
+                                  }
+                                }
                               },
                               {
                                 "kind": "AutoGridLayoutItem",
                                 "spec": {
                                   "element": {
                                     "kind": "ElementReference",
-                                    "name": "panel-5-4-3"
+                                    "name": "panel-5-5-2"
                                   }
                                 }
                               }
@@ -11199,7 +11364,7 @@
             },
             "spec": {
               "qryType": 5,
-              "query": "label_values(kuik_registry_requests_total{cluster=\"$cluster\"}, registry)",
+              "query": "label_values(kuik_registry_http_requests_total{cluster=\"$cluster\"}, registry)",
               "refId": "registry"
             }
           },
