@@ -427,10 +427,12 @@ carrying a description of what it shows and what it cannot:
   its size and last lap side by side, the intervals and the `requestInterval` each host is read
   at, the share of each host's `requestInterval` ceiling in use, the copy budget and the copy
   windows of each host by result, the HTTP requests by host and code and the failed ones.
-- **Processes**: the webhook admission latency over the time range, the calls of the API server
-  to the webhook by code (read from the API server's own metrics), the reconcile errors and
-  workqueues, the secret syncer applies, the status lists, fullest first, the rejected reloads
-  of the global config and whether each process runs it as mounted.
+- **Processes**: the webhook admission latency over the time range, and from the API server's
+  own metrics, hidden when Prometheus does not scrape it, the same latency as the API server sees
+  it, its calls to the webhook by code and the ones that failed open; the reconcile errors, the
+  resources failing their reconcile, the reconcile duration, the workqueues and the wait in them,
+  the secret syncer applies, the rejected reloads of the global config and whether each process
+  runs it as mounted, the status lists, fullest first.
 
 The variables, in order: `datasource`, `cluster` (one cluster at a time; a single-cluster
 Prometheus without the label offers one empty value, which matches its series), `kind`,
@@ -449,8 +451,8 @@ A Prometheus that holds several clusters under labels of its own gets them as dr
 to every query and to the `label_values` of every variable after `cluster`, and the `cluster`
 variable itself becomes `label_values(kuik_build_info{<extraMatchers>}, cluster)`, so each
 dropdown offers the values of the team selected before it. The extra variables are never
-patched: write their query in full. The Rate and codes panel reads series of the API server: a
-matcher on a label only the kuik targets carry leaves it empty.
+patched: write their query in full. A matcher on a label only the kuik targets carry empties the
+panels of the Webhook row that read series of the API server, which are then hidden.
 
 ```yaml
 monitoring:
