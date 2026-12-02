@@ -7140,7 +7140,7 @@
         "spec": {
           "id": 53,
           "title": "Copy budget saturation (last hour)",
-          "description": "Share of the copy windows of each source host used over the last hour: every window but Idle. At 100 %, nothing was left for an image that became ready. Mostly Copied windows: the copy budget is the bottleneck, a shorter copy.interval drains the backlog faster. Mostly Busy: copies outlast copy.interval, a shorter interval changes nothing. Copy windows by result tells them apart.",
+          "description": "Share of the copy windows of each source host used over the last hour: every window but Idle. At 100 %, nothing was left for an image that became ready. Mostly Copied windows: the copy budget is the bottleneck, a shorter copy.interval drains the backlog faster. Mostly Busy: copies outlast copy.interval, a shorter interval changes nothing. Copy windows over time tells them apart.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -8636,7 +8636,7 @@
                       "type": "value",
                       "options": {
                         "1": {
-                          "text": "Loaded",
+                          "text": "Successful",
                           "color": "green",
                           "index": 0
                         }
@@ -8646,7 +8646,7 @@
                       "type": "value",
                       "options": {
                         "0": {
-                          "text": "Rejected",
+                          "text": "Failed",
                           "color": "red",
                           "index": 1
                         }
@@ -8667,7 +8667,8 @@
                     ]
                   },
                   "color": {
-                    "mode": "thresholds"
+                    "mode": "fixed",
+                    "fixedColor": "green"
                   },
                   "custom": {
                     "axisPlacement": "auto",
@@ -8692,8 +8693,8 @@
         "kind": "Panel",
         "spec": {
           "id": 74,
-          "title": "Copy windows by result (time range)",
-          "description": "What the copy windows of each source host were spent on over the time range, as a share; the tooltip gives the counts. Copied: an image copied. Failed: a copy that copied nothing from this host. Busy: lost, the previous copy still ran. Idle: nothing ready to copy, or every queued image waits after a failed copy.",
+          "title": "Copy windows over time",
+          "description": "What the copy windows of each source host were spent on, over time. Copied: an image copied. Busy: lost, the previous copy still ran, so copies outlast copy.interval. Failed: a copy that copied nothing from this host. Idle: nothing ready to copy, or every queued image waits after a failed copy. Each point covers the rate interval: several windows in one point show the worst of them, Failed then Busy then Copied then Idle, and a point with no window is left empty.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -8710,11 +8711,10 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "round(sum without (instance, pod, endpoint, container, service) (increase(kuik_registry_copy_windows_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range])))",
-                        "format": "table",
-                        "instant": true,
-                        "legendFormat": "__auto",
-                        "range": false
+                        "expr": "(sum without (instance, pod, endpoint, container, service, result) (increase(kuik_registry_copy_windows_total{cluster=\"$cluster\", registry=~\"$registry\", result=\"Failed\"}[$__rate_interval])) > 0) * 0 + 3 or (sum without (instance, pod, endpoint, container, service, result) (increase(kuik_registry_copy_windows_total{cluster=\"$cluster\", registry=~\"$registry\", result=\"Busy\"}[$__rate_interval])) > 0) * 0 + 2 or (sum without (instance, pod, endpoint, container, service, result) (increase(kuik_registry_copy_windows_total{cluster=\"$cluster\", registry=~\"$registry\", result=\"Copied\"}[$__rate_interval])) > 0) * 0 + 1 or (sum without (instance, pod, endpoint, container, service, result) (increase(kuik_registry_copy_windows_total{cluster=\"$cluster\", registry=~\"$registry\", result=\"Idle\"}[$__rate_interval])) > 0) * 0 + 0",
+                        "instant": false,
+                        "legendFormat": "{{registry}}",
+                        "range": true
                       }
                     },
                     "refId": "A",
@@ -8722,198 +8722,107 @@
                   }
                 }
               ],
-              "transformations": [
-                {
-                  "kind": "Transformation",
-                  "group": "groupingToMatrix",
-                  "spec": {
-                    "options": {
-                      "columnField": "result",
-                      "emptyValue": "null",
-                      "rowField": "registry",
-                      "valueField": "Value"
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "organize",
-                  "spec": {
-                    "options": {
-                      "excludeByName": {},
-                      "indexByName": {
-                        "registry\\result": 0,
-                        "Copied": 1,
-                        "Busy": 2,
-                        "Failed": 3,
-                        "Idle": 4
-                      },
-                      "renameByName": {
-                        "registry\\result": "registry"
-                      }
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "sortBy",
-                  "spec": {
-                    "options": {
-                      "sort": [
-                        {
-                          "desc": false,
-                          "field": "Idle"
-                        }
-                      ]
-                    }
-                  }
-                }
-              ],
+              "transformations": [],
               "queryOptions": {}
             }
           },
           "vizConfig": {
             "kind": "VizConfig",
-            "group": "barchart",
+            "group": "state-timeline",
             "version": "13.2.1",
             "spec": {
               "options": {
-                "barRadius": 0,
-                "barWidth": 0.8,
-                "fullHighlight": false,
-                "groupWidth": 0.7,
+                "alignValue": "left",
                 "legend": {
-                  "calcs": [],
                   "displayMode": "list",
                   "placement": "bottom",
                   "showLegend": true
                 },
-                "orientation": "horizontal",
-                "showValue": "auto",
-                "stacking": "percent",
+                "mergeValues": true,
+                "rowHeight": 0.9,
+                "showValue": "never",
                 "tooltip": {
-                  "hideZeros": true,
-                  "mode": "multi",
+                  "hideZeros": false,
+                  "mode": "single",
                   "sort": "none"
-                },
-                "xTickLabelRotation": 0,
-                "xTickLabelSpacing": 0
+                }
               },
               "fieldConfig": {
                 "defaults": {
                   "unit": "short",
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "0": {
+                          "text": "Idle",
+                          "color": "#808080",
+                          "index": 0
+                        }
+                      }
+                    },
+                    {
+                      "type": "value",
+                      "options": {
+                        "1": {
+                          "text": "Copied",
+                          "color": "green",
+                          "index": 1
+                        }
+                      }
+                    },
+                    {
+                      "type": "value",
+                      "options": {
+                        "2": {
+                          "text": "Busy",
+                          "color": "orange",
+                          "index": 2
+                        }
+                      }
+                    },
+                    {
+                      "type": "value",
+                      "options": {
+                        "3": {
+                          "text": "Failed",
+                          "color": "red",
+                          "index": 3
+                        }
+                      }
+                    }
+                  ],
                   "thresholds": {
                     "mode": "absolute",
                     "steps": [
                       {
                         "value": 0,
-                        "color": "green"
+                        "color": "red"
                       },
                       {
-                        "value": 80,
-                        "color": "red"
+                        "value": 1,
+                        "color": "green"
                       }
                     ]
                   },
                   "color": {
-                    "mode": "palette-classic"
+                    "mode": "fixed",
+                    "fixedColor": "green"
                   },
                   "custom": {
-                    "axisBorderShow": false,
-                    "axisCenteredZero": false,
-                    "axisColorMode": "text",
-                    "axisLabel": "",
                     "axisPlacement": "auto",
-                    "fillOpacity": 80,
-                    "gradientMode": "none",
+                    "fillOpacity": 70,
                     "hideFrom": {
                       "legend": false,
                       "tooltip": false,
                       "viz": false
                     },
-                    "lineWidth": 1,
-                    "scaleDistribution": {
-                      "type": "linear"
-                    },
-                    "thresholdsStyle": {
-                      "mode": "off"
-                    }
+                    "insertNulls": false,
+                    "lineWidth": 0,
+                    "spanNulls": false
                   }
                 },
-                "overrides": [
-                  {
-                    "matcher": {
-                      "id": "byType",
-                      "options": "number"
-                    },
-                    "properties": [
-                      {
-                        "id": "custom.axisPlacement",
-                        "value": "hidden"
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "Copied"
-                    },
-                    "properties": [
-                      {
-                        "id": "color",
-                        "value": {
-                          "fixedColor": "green",
-                          "mode": "fixed"
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "Busy"
-                    },
-                    "properties": [
-                      {
-                        "id": "color",
-                        "value": {
-                          "fixedColor": "orange",
-                          "mode": "fixed"
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "Failed"
-                    },
-                    "properties": [
-                      {
-                        "id": "color",
-                        "value": {
-                          "fixedColor": "red",
-                          "mode": "fixed"
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "Idle"
-                    },
-                    "properties": [
-                      {
-                        "id": "color",
-                        "value": {
-                          "fixedColor": "#808080",
-                          "mode": "fixed"
-                        }
-                      }
-                    ]
-                  }
-                ]
+                "overrides": []
               }
             }
           }
@@ -9785,7 +9694,7 @@
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
-                      "mode": "normal"
+                      "mode": "none"
                     },
                     "thresholdsStyle": {
                       "mode": "off"
@@ -10386,6 +10295,109 @@
                       "mode": "off"
                     }
                   }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-5-4-5": {
+        "kind": "Panel",
+        "spec": {
+          "id": 82,
+          "title": "Copy budget saturation over time",
+          "description": "Share of the copy windows of each source host used over the hour before each point: every window but Idle, as the gauge reads it. Red from 95 %: no window left for an image that became ready. Copy windows over time tells why.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "$datasource"
+                      },
+                      "spec": {
+                        "expr": "sum without (instance, pod, endpoint, container, service, result) (increase(kuik_registry_copy_windows_total{cluster=\"$cluster\", registry=~\"$registry\", result!=\"Idle\"}[1h])) / (sum without (instance, pod, endpoint, container, service, result) (increase(kuik_registry_copy_windows_total{cluster=\"$cluster\", registry=~\"$registry\"}[1h])) > 0)",
+                        "instant": false,
+                        "legendFormat": "{{registry}}",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "state-timeline",
+            "version": "13.2.1",
+            "spec": {
+              "options": {
+                "alignValue": "left",
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "mergeValues": false,
+                "rowHeight": 0.9,
+                "showValue": "never",
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 0.8,
+                        "color": "orange"
+                      },
+                      {
+                        "value": 0.95,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "custom": {
+                    "axisPlacement": "auto",
+                    "fillOpacity": 70,
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineWidth": 0,
+                    "spanNulls": true
+                  },
+                  "decimals": 0,
+                  "min": 0,
+                  "max": 1
                 },
                 "overrides": []
               }
@@ -11154,6 +11166,59 @@
                     {
                       "kind": "RowsLayoutRow",
                       "spec": {
+                        "title": "Copy budget",
+                        "collapse": false,
+                        "layout": {
+                          "kind": "AutoGridLayout",
+                          "spec": {
+                            "maxColumnCount": 2,
+                            "columnWidthMode": "standard",
+                            "rowHeightMode": "standard",
+                            "items": [
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-5-4-1"
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-5-4-5"
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-5-4-4"
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-5-4-2"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "kind": "RowsLayoutRow",
+                      "spec": {
                         "title": "Copy duration",
                         "collapse": false,
                         "layout": {
@@ -11483,50 +11548,6 @@
                                   "element": {
                                     "kind": "ElementReference",
                                     "name": "panel-5-3-4"
-                                  }
-                                }
-                              }
-                            ]
-                          }
-                        }
-                      }
-                    },
-                    {
-                      "kind": "RowsLayoutRow",
-                      "spec": {
-                        "title": "Copy budget",
-                        "collapse": false,
-                        "layout": {
-                          "kind": "AutoGridLayout",
-                          "spec": {
-                            "maxColumnCount": 3,
-                            "columnWidthMode": "standard",
-                            "rowHeightMode": "standard",
-                            "items": [
-                              {
-                                "kind": "AutoGridLayoutItem",
-                                "spec": {
-                                  "element": {
-                                    "kind": "ElementReference",
-                                    "name": "panel-5-4-1"
-                                  }
-                                }
-                              },
-                              {
-                                "kind": "AutoGridLayoutItem",
-                                "spec": {
-                                  "element": {
-                                    "kind": "ElementReference",
-                                    "name": "panel-5-4-4"
-                                  }
-                                }
-                              },
-                              {
-                                "kind": "AutoGridLayoutItem",
-                                "spec": {
-                                  "element": {
-                                    "kind": "ElementReference",
-                                    "name": "panel-5-4-2"
                                   }
                                 }
                               }

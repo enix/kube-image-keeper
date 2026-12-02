@@ -417,16 +417,17 @@ carrying a description of what it shows and what it cannot:
   fallback, conceded and stale rewrite, the rewrites by policy.
 - **Mirror**: what each `ImageMirror` holds at its destination against what it wants, the
   failing and unrecoverable copies, then what it does to the destination: copies, recopies,
-  deletions, orphan tags, the copy duration histogram. An activity panel with no series is
-  hidden.
+  deletions, orphan tags; the copy budget of each source host, over the last hour and over time,
+  and what its copy windows were spent on over time; the copy duration histogram. An activity panel with no series
+  is hidden.
 - **Monitor**: the population of origins and alternatives, their verdicts over time, the
   retention, the unavailable origins and alternatives.
 - **Pacing**: whether the configured pace of each registry keeps up, see
   [Registry pacing](./concepts/pacing.md): one row per registry, unfolding into its rings, with
   each ring's last lap and lap in progress against the longest the rings sharing its host allow;
   its size and last lap side by side, the intervals and the `requestInterval` each host is read
-  at, the share of each host's `requestInterval` ceiling in use, the copy budget and the copy
-  windows of each host by result, the HTTP requests by host and code and the failed ones.
+  at, the share of each host's `requestInterval` ceiling in use, the HTTP requests by host and
+  code and the failed ones.
 - **Processes**: the webhook admission latency over the time range, and from the API server's
   own metrics, hidden when Prometheus does not scrape it, the same latency as the API server sees
   it, its calls to the webhook by code and the ones that failed open; the reconcile errors, the
