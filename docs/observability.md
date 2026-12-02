@@ -280,7 +280,7 @@ The reconciler and the webhook export these counters, each for the requests it s
 A rising `code="429"` on one `registry` says that host rate-limits kuik; `operation` says
 whether the checks or the copies are refused. A quota exhausted on a `200` (a
 `RateLimit-Remaining: 0` header) shows as `code="2xx"` in `kuik_registry_http_requests_total`,
-and as `result="QuotaExceeded"` only in the deprecated `kuik_registry_requests_total`. A host that rations requests per second, refusing
+and as `reason="QuotaExceeded"` on `kuik_image_origin_unavailable` or `kuik_image_copy_failed`, which `KuikRegistryQuotaExceeded` reads too. A host that rations requests per second, refusing
 copies after their first few requests, calls for a
 [`requestInterval`](./concepts/pacing.md#spacing-the-requests).
 
@@ -370,7 +370,7 @@ The `description` of each alert says what happened and what to do.
 | `KuikCheckLapStalled` | `pacing` | `critical` | |
 | `KuikCopyBudgetSaturated` | `pacing` | `warning` | |
 | `KuikRegistryQuotaExceeded` | `registry` | `warning` | |
-| `KuikRegistryUnreachable` | `registry` | `warning` | |
+| `KuikRegistryUnreachable` | `registry` | `warning` | `registryUnreachableImages: 4` |
 | `KuikRegistryUnauthorized` | `registry` | `warning` | |
 | `KuikStatusListNearCapacity` | `status` | `warning` | |
 | `KuikStatusListDropping` | `status` | `critical` | |

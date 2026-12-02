@@ -20,6 +20,7 @@ No capabilities check: the opt-in is explicit, a cluster without the CRD fails a
       "KuikManyOriginsUnavailable" "manyOriginsUnavailable"
       "KuikMirrorOrphanTagsGrowing" "orphanTagsGrowing"
       "KuikMirrorManyOrphanDeletions" "manyOrphanDeletions"
+      "KuikRegistryUnreachable" "registryUnreachableImages"
       "KuikWebhookLatencyHigh" "webhookLatencyP99Seconds"
       "KuikWebhookCallLatencyHigh" "webhookLatencyP99Seconds"
       "KuikWorkqueueBacklog" "workqueueBacklogSeconds" }}

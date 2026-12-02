@@ -280,11 +280,31 @@ groups:
             requestInterval); mostly Failed, see the failing copies of the mirrors.
   - name: kuik.registry
     rules:
+      # The 429 answers, or the images whose last check or copy failed as QuotaExceeded: a quota
+      # exhausted on a 200 (RateLimit-Remaining: 0, as Docker Hub answers the HEAD of a check)
+      # counts as 2xx in kuik_registry_http_requests_total. A copy refused by a mirror destination
+      # counts on the destination.
       - alert: KuikRegistryQuotaExceeded
         expr: >-
-          sum without (instance, pod, endpoint, container, service, job) (
-            rate(kuik_registry_requests_total{result="QuotaExceeded"}[15m])
-          ) > 0
+          (
+            sum without (instance, pod, endpoint, container, service, job, code) (
+              rate(kuik_registry_http_requests_total{code="429"}[15m])
+            ) > 0
+          )
+          or label_replace(
+            count without (image, kind, name, reason, state) (
+              max without (instance, pod, endpoint, container, service, job) (
+                kuik_image_origin_unavailable{reason="QuotaExceeded", state!="retained"}
+              )
+            ), "operation", "Check", "", ""
+          )
+          or label_replace(
+            count without (image, kind, name, reason) (
+              max without (instance, pod, endpoint, container, service, job) (
+                kuik_image_copy_failed{reason="QuotaExceeded"}
+              )
+            ), "operation", "Copy", "", ""
+          )
         for: 15m
         labels:
           severity: warning
@@ -296,22 +316,38 @@ groups:
             a larger quota.
       - alert: KuikRegistryUnreachable
         expr: >-
-          sum without (instance, pod, endpoint, container, service, job, operation, result) (
-            rate(kuik_registry_requests_total{result="Unreachable"}[10m])
+          count without (image) (
+            max without (instance, pod, endpoint, container, service, kind, name, reason, state) (
+              kuik_image_origin_unavailable{reason="Unreachable", state!="retained"}
+            )
+            or
+            max without (instance, pod, endpoint, container, service, kind, name, derived_from, via, reason, state) (
+              kuik_image_alternative_unavailable{reason="Unreachable", state!="retained"}
+            )
           )
-          /
-          sum without (instance, pod, endpoint, container, service, job, operation, result) (
-            rate(kuik_registry_requests_total[10m])
+          / sum without (kind, name) (
+            max without (instance, pod, endpoint, container, service) (kuik_check_ring_images{kind="ImageMonitor"})
           ) > 0.5
+          or
+          count without (image) (
+            max without (instance, pod, endpoint, container, service, kind, name, reason, state) (
+              kuik_image_origin_unavailable{reason="Unreachable", state!="retained"}
+            )
+            or
+            max without (instance, pod, endpoint, container, service, kind, name, derived_from, via, reason, state) (
+              kuik_image_alternative_unavailable{reason="Unreachable", state!="retained"}
+            )
+          ) > 4
         for: 10m
         labels:
           severity: warning
         annotations:
           summary: A registry does not answer kuik.
           description: >-
-            {{ $labels.registry }} does not answer {{ $value | humanizePercentage }} of the requests
-            of kuik. kuik blocks no pod, and routing covers an origin that has an alternative: check
-            the network path from the kuik pods and the tls configuration of the host.
+            Images of {{ $labels.registry }} fail their check as Unreachable: no answer, a 5xx, or a
+            token service or blob store that does not answer. kuik blocks no pod, and routing covers
+            an origin that has an alternative: check the network path from the kuik pods and the tls
+            configuration of the host. status.unavailableImages of the ImageMonitors lists them.
       # The images every credential failed, not the requests: kuik tries the next credential
       # after a 401, so a host whose images are all served still counts Unauthorized requests.
       # The ImageMonitor origins only, each counted once whatever the monitors tracking it: an
