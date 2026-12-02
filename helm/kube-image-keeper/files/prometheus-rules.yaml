@@ -185,8 +185,9 @@ groups:
           summary: Orphan tags keep growing at a mirror destination.
           description: >-
             {{ $labels.kind }}/{{ $labels.name }} holds {{ $value }} orphan tags and counting:
-            something writes to its repositories outside kuik, or clusterName changed. Find the
-            writer.
+            something writes tags carrying this cluster ID to its repositories, another cluster
+            sharing the cluster ID (a copied kuik-cluster-id ConfigMap) or another ImageMirror with
+            the same destination.path. Find the writer.
       - alert: KuikMirrorManyOrphanDeletions
         expr: >-
           sum without (instance, pod, endpoint, container, service) (
@@ -194,12 +195,16 @@ groups:
           ) > 20
         for: 5m
         labels:
-          severity: critical
+          severity: warning
         annotations:
           summary: A mirror deletes orphan tags in bulk.
           description: >-
-            {{ $labels.kind }}/{{ $labels.name }} deleted {{ $value | printf "%.0f" }} orphan tags in an hour,
-            usually after a clusterName change. Check the mirror's events before more go.
+            {{ $labels.kind }}/{{ $labels.name }} deleted {{ $value | printf "%.0f" }} orphan tags in an hour.
+            Usually the reconciler was down while images the mirror had copied left the cluster: back
+            up, it found their tags as orphans and deletes them once the retention elapses. Otherwise
+            another cluster writes tags with this cluster ID (a copied kuik-cluster-id ConfigMap),
+            and each deletes the other's. Check the OrphanTagFound events of the mirror before more
+            go.
   - name: kuik.pacing
     rules:
       # The last lap of a ring over its shared lap. The rings of a host take its check windows in
