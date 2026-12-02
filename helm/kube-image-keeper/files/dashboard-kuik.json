@@ -7505,7 +7505,7 @@
         "spec": {
           "id": 53,
           "title": "Copy budget saturation (last hour)",
-          "description": "Share of the copy windows of each source host used over the last hour. A successful window sends 2 Ok requests, the source check and the manifest read, so the Ok requests are halved: a failed window counts 0 or 0.5, which underestimates, never overstates. Only meaningful with a backlog: above 95 % with one, only a shorter copy.interval drains it.",
+          "description": "Share of the copy windows of each source host used over the last hour: every window but Idle. At 100 %, nothing was left for an image that became ready. Mostly Copied windows: the copy budget is the bottleneck, a shorter copy.interval drains the backlog faster. Mostly Busy: copies outlast copy.interval, a shorter interval changes nothing. Copy windows by result tells them apart.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -7522,7 +7522,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "(sum without (instance, pod, endpoint, container, service, job, result) (rate(kuik_registry_requests_total{cluster=\"$cluster\", registry=~\"$registry\", operation=\"Copy\", result=\"Ok\"}[1h])) * ignoring (operation) group_left max without (instance, pod, endpoint, container, service, job) (kuik_registry_interval_seconds{cluster=\"$cluster\", registry=~\"$registry\", operation=\"Copy\"})) / 2",
+                        "expr": "sum without (instance, pod, endpoint, container, service, result) (increase(kuik_registry_copy_windows_total{cluster=\"$cluster\", registry=~\"$registry\", result!=\"Idle\"}[1h])) / (sum without (instance, pod, endpoint, container, service, result) (increase(kuik_registry_copy_windows_total{cluster=\"$cluster\", registry=~\"$registry\"}[1h])) > 0)",
                         "instant": true,
                         "legendFormat": "{{registry}}",
                         "range": false
@@ -9284,6 +9284,237 @@
             }
           }
         }
+      },
+      "panel-5-4-4": {
+        "kind": "Panel",
+        "spec": {
+          "id": 74,
+          "title": "Copy windows by result (time range)",
+          "description": "What the copy windows of each source host were spent on over the time range, as a share; the tooltip gives the counts. Copied: an image copied. Failed: a copy that copied nothing from this host. Busy: lost, the previous copy still ran. Idle: nothing ready to copy, or every queued image waits after a failed copy.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "$datasource"
+                      },
+                      "spec": {
+                        "expr": "round(sum without (instance, pod, endpoint, container, service) (increase(kuik_registry_copy_windows_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range])))",
+                        "format": "table",
+                        "instant": true,
+                        "legendFormat": "__auto",
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [
+                {
+                  "kind": "Transformation",
+                  "group": "groupingToMatrix",
+                  "spec": {
+                    "options": {
+                      "columnField": "result",
+                      "emptyValue": "null",
+                      "rowField": "registry",
+                      "valueField": "Value"
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "organize",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {},
+                      "indexByName": {
+                        "registry\\result": 0,
+                        "Copied": 1,
+                        "Busy": 2,
+                        "Failed": 3,
+                        "Idle": 4
+                      },
+                      "renameByName": {
+                        "registry\\result": "registry"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "sortBy",
+                  "spec": {
+                    "options": {
+                      "sort": [
+                        {
+                          "desc": false,
+                          "field": "Idle"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "barchart",
+            "version": "13.2.1",
+            "spec": {
+              "options": {
+                "barRadius": 0,
+                "barWidth": 0.8,
+                "fullHighlight": false,
+                "groupWidth": 0.7,
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "orientation": "horizontal",
+                "showValue": "auto",
+                "stacking": "percent",
+                "tooltip": {
+                  "hideZeros": true,
+                  "mode": "multi",
+                  "sort": "none"
+                },
+                "xTickLabelRotation": 0,
+                "xTickLabelSpacing": 0
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      },
+                      {
+                        "value": 80,
+                        "color": "red"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "fillOpacity": 80,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "lineWidth": 1,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byType",
+                      "options": "number"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.axisPlacement",
+                        "value": "hidden"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Copied"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "green",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Busy"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "orange",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Failed"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "red",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Idle"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "#808080",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "layout": {
@@ -10382,7 +10613,7 @@
                         "layout": {
                           "kind": "AutoGridLayout",
                           "spec": {
-                            "maxColumnCount": 3,
+                            "maxColumnCount": 2,
                             "columnWidthMode": "standard",
                             "rowHeightMode": "standard",
                             "items": [
@@ -10392,6 +10623,15 @@
                                   "element": {
                                     "kind": "ElementReference",
                                     "name": "panel-5-4-1"
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "AutoGridLayoutItem",
+                                "spec": {
+                                  "element": {
+                                    "kind": "ElementReference",
+                                    "name": "panel-5-4-4"
                                   }
                                 }
                               },

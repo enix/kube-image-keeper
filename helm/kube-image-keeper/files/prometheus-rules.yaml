@@ -217,19 +217,18 @@ groups:
             * ignoring (kind, name, operation) group_left
             max without (instance, pod, endpoint, container, service) (kuik_registry_interval_seconds{operation="Check"})
           )
-      # The share of the copy windows of a source host used over the last hour. A successful copy
-      # window sends 2 Ok requests under Copy, the HEAD of the source check and the GET of the
-      # manifest: halved, it counts 1, a failed HEAD 0, a HEAD Ok then a failed GET 0.5. It
-      # underestimates, never a false positive.
+      # The share of the copy windows of a source host used over the last hour: every window but
+      # Idle, which found nothing ready to copy.
       - record: kuik:copy_budget_saturation
         expr: >-
-          (
-            sum without (instance, pod, endpoint, container, service, job, result) (
-              rate(kuik_registry_requests_total{operation="Copy", result="Ok"}[1h])
-            )
-            * ignoring (operation) group_left
-            max without (instance, pod, endpoint, container, service, job) (kuik_registry_interval_seconds{operation="Copy"})
-          ) / 2
+          sum without (instance, pod, endpoint, container, service, result) (
+            increase(kuik_registry_copy_windows_total{result!="Idle"}[1h])
+          )
+          / (
+            sum without (instance, pod, endpoint, container, service, result) (
+              increase(kuik_registry_copy_windows_total[1h])
+            ) > 0
+          )
       - alert: KuikCheckLapOverrunning
         expr: >-
           kuik:check_lap_ratio > 2
@@ -269,19 +268,16 @@ groups:
       - alert: KuikCopyBudgetSaturated
         expr: >-
           kuik:copy_budget_saturation > 0.95
-          and ignoring (registry, operation) (
-            sum without (instance, pod, endpoint, container, service, job, kind, name, reference, state, availability) (
-              kuik_images_checked{kind="ImageMirror", availability="unavailable"}
-            ) > 0
-          )
         for: 2h
         labels:
           severity: warning
         annotations:
           summary: The copy windows of a registry cannot drain the mirror backlog.
           description: >-
-            Every copy window of {{ $labels.registry }} is used while mirrors have a backlog. Shorten
-            copy.interval for the host.
+            Every copy window of {{ $labels.registry }} is used while mirrors have a backlog. The
+            Copy windows by result panel tells why: mostly Copied, shorten copy.interval for the
+            host; mostly Busy, copies outlast it (large images, a slow source, its
+            requestInterval); mostly Failed, see the failing copies of the mirrors.
   - name: kuik.registry
     rules:
       - alert: KuikRegistryQuotaExceeded
