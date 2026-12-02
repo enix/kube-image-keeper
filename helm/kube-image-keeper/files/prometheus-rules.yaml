@@ -279,10 +279,10 @@ groups:
         annotations:
           summary: The copy windows of a registry cannot drain the mirror backlog.
           description: >-
-            Every copy window of {{ $labels.registry }} is used while mirrors have a backlog. The
-            Copy windows by result panel tells why: mostly Copied, shorten copy.interval for the
-            host; mostly Busy, copies outlast it (large images, a slow source, its
-            requestInterval); mostly Failed, see the failing copies of the mirrors.
+            Every copy window of {{ $labels.registry }} is used: mirrors have a backlog, or one copy
+            outlasts the windows. The Copy windows over time panel tells why: mostly Copied, shorten
+            copy.interval for the host; mostly Busy, copies outlast it (large images, a slow source,
+            its requestInterval); mostly Failed, see the failing copies of the mirrors.
   - name: kuik.registry
     rules:
       # The 429 answers, or the images whose last check or copy failed as QuotaExceeded: a quota
