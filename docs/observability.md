@@ -365,7 +365,7 @@ The `description` of each alert says what happened and what to do.
 | `KuikMirrorRecopying` | `mirror` | `warning` | |
 | `KuikMirrorSelfCheckStale` | `mirror` | `warning` | `mirrorSelfCheckStaleIntervals: 3` |
 | `KuikMirrorOrphanTagsGrowing` | `mirror` | `warning` | `orphanTagsGrowing: 50` |
-| `KuikMirrorManyOrphanDeletions` | `mirror` | `critical` | `manyOrphanDeletions: 20` |
+| `KuikMirrorManyOrphanDeletions` | `mirror` | `warning` | `manyOrphanDeletions: 20` |
 | `KuikCheckLapOverrunning` | `pacing` | `warning` | |
 | `KuikCheckLapStalled` | `pacing` | `critical` | |
 | `KuikCopyBudgetSaturated` | `pacing` | `warning` | |
