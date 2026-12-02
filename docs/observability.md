@@ -411,7 +411,7 @@ carrying a description of what it shows and what it cannot:
 
 - **Overview**: the processes (replicas up, leader, config rejected, version), the health
   figures of the resources, the images and the routing, every anomaly by family and in one
-  table grouped by family, the registries by host and result.
+  table grouped by family, the failing images by host and reason, now and over time.
 - **Routing**: the share of the containers each resource can act on by state and of its pods it
   rewrote, its reach against its scope, the live pods of each exhausted candidate, active
   fallback, conceded and stale rewrite, the rewrites by policy.
@@ -426,7 +426,7 @@ carrying a description of what it shows and what it cannot:
   each ring's last lap and lap in progress against the longest the rings sharing its host allow;
   its size and last lap side by side, the intervals and the `requestInterval` each host is read
   at, the share of each host's `requestInterval` ceiling in use, the copy budget and the copy
-  windows of each host by result.
+  windows of each host by result, the HTTP requests by host and code and the failed ones.
 - **Processes**: the webhook admission latency over the time range, the calls of the API server
   to the webhook by code (read from the API server's own metrics), the reconcile errors and
   workqueues, the secret syncer applies, the status lists, fullest first, the rejected reloads
