@@ -139,7 +139,7 @@ destination.
 | `kuik_mirror_self_checked_timestamp_seconds{kind, name}` | gauge | End of the last whole destination pass, `status.selfChecked`. Read back from the status at the first reconcile after a restart |
 | `kuik_mirror_copy_duration_seconds{kind, name}` | histogram | Seconds one copy took. Off by default: one series per bucket per mirror. Enable it with `metrics.copyDuration: true` in the [global config](./configuration.md) |
 
-Both series export every combination of their labels, at 0 when empty.
+Both series export every combination of their labels, at 0 when empty. `kuik_images_checked` also exports `state="unknown"`, always 0 for a mirror: only an [`ImageMonitor`](#monitor) fills it.
 
 `sum without(state) (kuik_images_tracked{reference="copy"})` is `status.images.copy.tracked`.
 `sum without(state) (kuik_images_checked{reference="copy", availability="unavailable"})` is
@@ -159,17 +159,18 @@ An `ImageMonitor` exports the origin references of the pods it selects, `status.
 | `kuik_images_tracked{kind, name, reference, state}` | gauge | Origin references the monitor tracks (`reference="origin"`), or their alternatives (`reference="alternatives"`), by `state`: `running`, `standby`, `retained` |
 | `kuik_images_checked{kind, name, reference, state, availability}` | gauge | The same references by `state`, and by `availability`, the verdict of their last check: `available`, `unavailable` |
 
-Both series export every combination of their labels for each population, at 0 when empty.
+Both series export every combination of their labels for each population, at 0 when empty, `state="unknown"` with `availability="unavailable"` only.
 
 `sum without(state) (kuik_images_tracked{reference="origin"})` is `status.images.origin.tracked`.
 `sum without(state) (kuik_images_checked{reference="origin", availability="unavailable"})` is
 `status.images.origin.unavailable`, and `availability="available"` gives
 `status.images.origin.available`; the same holds for `reference="alternatives"`.
-`sum without(state, availability) (kuik_images_checked{reference="origin"})` falls short of
-`status.images.origin.tracked` by the images the rings have not reached yet. A restart keeps
+`sum without(state, availability) (kuik_images_checked{reference="origin", state!="unknown"})`
+falls short of `status.images.origin.tracked` by the images the rings have not reached yet. A restart keeps
 `unavailable` at least as the status left it until the rings have checked every image again,
 and forgets the `available` verdicts: they come back as the rings turn, within one
-`cycleDuration`.
+`cycleDuration`. The unavailable references held that way beyond the verdicts the process has
+have no state yet: `kuik_images_checked` counts them under `state="unknown"` until then.
 
 ### Anomalies
 
