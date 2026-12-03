@@ -56,6 +56,9 @@ type Counts struct {
 	// States are the references of each state, keyed by StateRunning, StateStandby and
 	// StateRetained.
 	States map[string]StateCounts
+	// Unknown counts the references a restart holds unavailable beyond the verdicts it has: they
+	// have no verdict, hence no state.
+	Unknown int32
 }
 
 // StateCounts are the references of one state.

@@ -71,19 +71,25 @@ var _ = Describe("Exporter", func() {
 
 		DescribeTable("exports the checked references of a resource and population by state and availability, every other combination at 0",
 			func(state, availability string) {
+				var counts Counts
 				var cell StateCounts
 				if availability == "available" {
 					cell.Available = 7
 				} else {
 					cell.Unavailable = 7
 				}
+				if state == "unknown" {
+					counts.Unknown = cell.Unavailable
+				} else {
+					counts.States = map[string]StateCounts{state: cell}
+				}
 
-				exporter.SetCounts("ImageMirror", "prod", ReferenceCopy, Counts{States: map[string]StateCounts{state: cell}})
+				exporter.SetCounts("ImageMirror", "prod", ReferenceCopy, counts)
 
 				key := func(state, availability string) string {
 					return "availability=" + availability + ",kind=ImageMirror,name=prod,reference=copy,state=" + state
 				}
-				want := map[string]float64{}
+				want := map[string]float64{key("unknown", "unavailable"): 0}
 				for _, s := range []string{StateRunning, StateStandby, StateRetained} {
 					want[key(s, "available")] = 0
 					want[key(s, "unavailable")] = 0
@@ -97,6 +103,7 @@ var _ = Describe("Exporter", func() {
 			Entry("standby and unavailable", StateStandby, "unavailable"),
 			Entry("retained and available", StateRetained, "available"),
 			Entry("retained and unavailable", StateRetained, "unavailable"),
+			Entry("unknown and unavailable, the surplus a restart holds with no verdict", "unknown", "unavailable"),
 		)
 
 		It("keeps the series of one population when another population of the same resource is set", func() {
@@ -191,15 +198,18 @@ var _ = Describe("Exporter", func() {
 })
 
 var _ = Describe("Counts", func() {
-	It("totals the tracked, available and unavailable references over every state", func() {
-		c := Counts{States: map[string]StateCounts{
-			StateRunning:  {Tracked: 4, Available: 2, Unavailable: 1},
-			StateStandby:  {Tracked: 3, Available: 1, Unavailable: 2},
-			StateRetained: {Tracked: 2, Unavailable: 1},
-		}}
+	It("totals the tracked, available and unavailable references over every state, the unknown surplus counted unavailable", func() {
+		c := Counts{
+			States: map[string]StateCounts{
+				StateRunning:  {Tracked: 4, Available: 2, Unavailable: 1},
+				StateStandby:  {Tracked: 3, Available: 1, Unavailable: 2},
+				StateRetained: {Tracked: 2, Unavailable: 1},
+			},
+			Unknown: 3,
+		}
 
 		Expect(c.Status()).To(Equal(kuikv1alpha1.ImageCounts{
-			Tracked: 9, Running: 4, Standby: 3, Retained: 2, Available: 3, Unavailable: 4,
+			Tracked: 9, Running: 4, Standby: 3, Retained: 2, Available: 3, Unavailable: 7,
 		}))
 	})
 })

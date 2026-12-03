@@ -56,6 +56,7 @@ const (
 	labelAvailability       = "availability"
 	availabilityAvailable   = "available"
 	availabilityUnavailable = "unavailable"
+	stateUnknown            = "unknown"
 )
 
 // checkedCell is one kuik_images_checked series of a population: a state and an availability.
@@ -65,10 +66,11 @@ type checkedCell struct{ state, availability string }
 // hold want, every combination of state and availability exported, at 0 when want omits it.
 func expectChecked(registry *prometheus.Registry, population map[string]string, want map[checkedCell]float64) {
 	GinkgoHelper()
-	cells := make([]checkedCell, 0, 6)
+	cells := make([]checkedCell, 0, 7)
 	for _, state := range []string{imagemetrics.StateRunning, imagemetrics.StateStandby, imagemetrics.StateRetained} {
 		cells = append(cells, checkedCell{state, availabilityAvailable}, checkedCell{state, availabilityUnavailable})
 	}
+	cells = append(cells, checkedCell{stateUnknown, availabilityUnavailable})
 	for _, cell := range cells {
 		labels := maps.Clone(population)
 		labels[labelState], labels[labelAvailability] = cell.state, cell.availability
@@ -76,6 +78,24 @@ func expectChecked(registry *prometheus.Registry, population map[string]string, 
 		Expect(ok).To(BeTrue(), fmt.Sprint(cell))
 		Expect(v).To(Equal(want[cell]), fmt.Sprint(cell))
 	}
+}
+
+// checkedUnavailable sums the kuik_images_checked series of the population population names
+// with availability unavailable, over every state, unknown included, and returns the unknown
+// one apart.
+func checkedUnavailable(registry *prometheus.Registry, population map[string]string) (sum, unknown float64) {
+	GinkgoHelper()
+	for _, state := range []string{imagemetrics.StateRunning, imagemetrics.StateStandby, imagemetrics.StateRetained, stateUnknown} {
+		labels := maps.Clone(population)
+		labels[labelState], labels[labelAvailability] = state, availabilityUnavailable
+		v, ok := gauge(registry, "kuik_images_checked", labels)
+		Expect(ok).To(BeTrue(), state)
+		sum += v
+		if state == stateUnknown {
+			unknown = v
+		}
+	}
+	return sum, unknown
 }
 
 // newMonitor creates an ImageMonitor selecting the namespaces labelled with its own name, so
@@ -2133,6 +2153,42 @@ var _ = Describe("ImageMonitor", func() {
 			Expect(originOf(name).Unavailable).To(Equal(int32(capacity)))
 		})
 
+		It("exports under state unknown the unavailable images a restart holds with no verdict yet, until its rings checked every image again, kuik_images_checked summing to the unavailable count of the status throughout", func() {
+			src, _ := failing(over)
+			origin := map[string]string{labelKind: kindImageMonitorLabel, labelName: name, labelReference: imagemetrics.ReferenceOrigin}
+			// A restart reads the 5 listed failures back as verdicts: the one the list left out
+			// has none, and only the unknown series can hold it.
+			restart()
+			reconcileIt()
+			Expect(originOf(name).Unavailable).To(Equal(int32(over)))
+			sum, unknown := checkedUnavailable(registry, origin)
+			Expect(unknown).To(Equal(1.0))
+			Expect(sum).To(Equal(float64(over)))
+
+			// The image the list left out answers again: the ring finds it on its lap.
+			src.Push("acme/gone5:v1", registrytest.Image())
+			var mismatches []string
+			Eventually(func() int32 {
+				if clock.HasWaiters() {
+					clock.Step(time.Minute)
+				}
+				reconcileIt()
+				status := originOf(name)
+				if sum, _ := checkedUnavailable(registry, origin); sum != float64(status.Unavailable) {
+					mismatches = append(mismatches, fmt.Sprintf("series %v, status %d", sum, status.Unavailable))
+				}
+				return status.Available
+			}).Should(Equal(int32(1)))
+			Expect(mismatches).To(BeEmpty())
+			sum, unknown = checkedUnavailable(registry, origin)
+			Expect(unknown).To(BeZero())
+			Expect(sum).To(Equal(float64(capacity)))
+			expectChecked(registry, origin, map[checkedCell]float64{
+				{imagemetrics.StateRunning, availabilityAvailable}:   1,
+				{imagemetrics.StateRunning, availabilityUnavailable}: capacity,
+			})
+		})
+
 		It("never counts more images with a verdict than it tracks after a restart", func() {
 			// Six images fail on a registry checked every minute, then one on a registry checked
 			// every hour: the newest failures, acme/gone5 and the slow one, are left out.
@@ -3317,6 +3373,66 @@ var _ = Describe("ImageMonitor", func() {
 			Expect(alternativesOf().Unavailable).To(Equal(int32(over)))
 			Expect(monitorStatusOf(name).Truncated).To(Equal(map[string]int32{alternativesList: 1}))
 			Expect(listedRefs()).To(Equal(failed))
+		})
+
+		It("exports under state unknown the unavailable alternatives a restart holds with no verdict yet, until its ring checked every alternative again, kuik_images_checked summing to the unavailable count of the status throughout", func() {
+			// The cap holds whatever its value: a small one is exceeded by a handful of alternatives.
+			const capacity, over = 5, 6
+			listCapacity = capacity
+			restart()
+			src := served(registrytest.New())
+			repositories := make([]string, 0, over)
+			list := make([]kuikv1alpha1.Alternative, 0, over)
+			for range over {
+				repositories = append(repositories, fresh())
+				list = append(list, entries(on(src, repositories[len(repositories)-1]))...)
+			}
+			newMonitor(name, monitoring)
+			origin, ia := alternativeTo(list)
+			// One alternative fails per window, until the list leaves the last one out.
+			for i := range over {
+				window()
+				Eventually(func() int32 {
+					reconcileIt()
+					return alternativesOf().Unavailable
+				}).Should(Equal(int32(i + 1)))
+			}
+			Expect(monitorStatusOf(name).Truncated).To(HaveKey(listUnavailableAlternatives))
+			population := map[string]string{labelKind: kindImageMonitorLabel, labelName: name, labelReference: imagemetrics.ReferenceAlternatives}
+
+			// A new process reads the 5 listed failures back as verdicts: the one the list left
+			// out has none, and only the unknown series can hold it.
+			restart()
+			reconcileIt()
+			Expect(alternativesOf().Unavailable).To(Equal(int32(over)))
+			sum, unknown := checkedUnavailable(registry, population)
+			Expect(unknown).To(Equal(1.0))
+			Expect(sum).To(Equal(float64(over)))
+
+			// The ring checks the one left out again: it still fails, under its own state.
+			everySeries := func() bool {
+				for _, repository := range repositories {
+					if _, ok := alternativeUnavailable(src, tagged(on(src, repository)), origin, ia, kuikv1alpha1.CheckManifestNotFound); !ok {
+						return false
+					}
+				}
+				return true
+			}
+			var mismatches []string
+			settle(func() bool {
+				status := alternativesOf()
+				if sum, _ := checkedUnavailable(registry, population); sum != float64(status.Unavailable) {
+					mismatches = append(mismatches, fmt.Sprintf("series %v, status %d", sum, status.Unavailable))
+				}
+				return everySeries()
+			})
+			Expect(mismatches).To(BeEmpty())
+			sum, unknown = checkedUnavailable(registry, population)
+			Expect(unknown).To(BeZero())
+			Expect(sum).To(Equal(float64(over)))
+			expectChecked(registry, population, map[checkedCell]float64{
+				{imagemetrics.StateStandby, availabilityUnavailable}: over,
+			})
 		})
 	})
 })
