@@ -427,7 +427,7 @@ carrying a description of what it shows and what it cannot:
   each ring's last lap and lap in progress against the longest the rings sharing its host allow;
   its size and last lap side by side, the intervals and the `requestInterval` each host is read
   at, the share of each host's `requestInterval` ceiling in use, the HTTP requests by host and
-  code and the failed ones.
+  operation over time, and the failed ones, if any.
 - **Processes**: the webhook admission latency over the time range, and from the API server's
   own metrics, hidden when Prometheus does not scrape it, the same latency as the API server sees
   it, its calls to the webhook by code and the ones that failed open; the reconcile errors, the

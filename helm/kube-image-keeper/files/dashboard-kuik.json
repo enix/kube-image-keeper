@@ -8952,8 +8952,8 @@
         "kind": "Panel",
         "spec": {
           "id": 76,
-          "title": "Requests by host and code (time range)",
-          "description": "HTTP requests sent to each source registry over the time range, by code, and the share of failures: 429, 5xx, or error when no response came back. 4xx is not a failure: a registry with token authentication answers the ping of each check with 401, and a missing manifest is a 404 that Failing images by host and reason names. The volume follows the pacing: read which codes a host answers, not how many. The webhook's requests count too.",
+          "title": "Requests by host and operation",
+          "description": "HTTP requests kuik sends to each source host per second, by operation: the steady pace of the checks, the bursts of the copies. Read with requestInterval ceiling in use. Every request counts: the ping, the token when the token service is on the host, each manifest and blob read, the webhook's active checks too.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -8970,11 +8970,10 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "sum by (registry, code) (increase(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range])) or label_replace((sum by (registry) (increase(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\", code=~\"429|5xx|error\"}[$__range])) or 0 * sum by (registry) (increase(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range]))) / (sum by (registry) (increase(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__range])) > 0), \"code\", \"Failure\", \"\", \"\")",
-                        "format": "table",
-                        "instant": true,
-                        "legendFormat": "__auto",
-                        "range": false
+                        "expr": "sum without (instance, pod, endpoint, container, service, job, code) (rate(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__rate_interval]))",
+                        "instant": false,
+                        "legendFormat": "{{registry}} {{operation}}",
+                        "range": true
                       }
                     },
                     "refId": "A",
@@ -8982,71 +8981,31 @@
                   }
                 }
               ],
-              "transformations": [
-                {
-                  "kind": "Transformation",
-                  "group": "groupingToMatrix",
-                  "spec": {
-                    "options": {
-                      "columnField": "code",
-                      "rowField": "registry",
-                      "valueField": "Value"
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "organize",
-                  "spec": {
-                    "options": {
-                      "excludeByName": {},
-                      "indexByName": {
-                        "registry\\code": 0,
-                        "2xx": 1,
-                        "3xx": 2,
-                        "4xx": 3,
-                        "429": 4,
-                        "5xx": 5,
-                        "error": 6,
-                        "Failure": 7
-                      },
-                      "renameByName": {
-                        "registry\\code": "registry"
-                      }
-                    }
-                  }
-                },
-                {
-                  "kind": "Transformation",
-                  "group": "sortBy",
-                  "spec": {
-                    "options": {
-                      "sort": [
-                        {
-                          "desc": true,
-                          "field": "Failure"
-                        }
-                      ]
-                    }
-                  }
-                }
-              ],
+              "transformations": [],
               "queryOptions": {}
             }
           },
           "vizConfig": {
             "kind": "VizConfig",
-            "group": "table",
+            "group": "timeseries",
             "version": "13.2.1",
             "spec": {
               "options": {
-                "cellHeight": "sm",
-                "showHeader": true
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "multi",
+                  "sort": "desc"
+                }
               },
               "fieldConfig": {
                 "defaults": {
-                  "unit": "none",
-                  "decimals": 0,
+                  "unit": "reqps",
                   "thresholds": {
                     "mode": "absolute",
                     "steps": [
@@ -9060,137 +9019,45 @@
                       }
                     ]
                   },
+                  "color": {
+                    "mode": "palette-classic"
+                  },
                   "custom": {
-                    "align": "auto",
-                    "cellOptions": {
-                      "type": "auto"
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
                     },
-                    "footer": {
-                      "reducers": []
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 1,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
                     },
-                    "inspect": false
+                    "showPoints": "never",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
                   }
                 },
-                "overrides": [
-                  {
-                    "matcher": {
-                      "id": "byRegexp",
-                      "options": "^(429|5xx|error)$"
-                    },
-                    "properties": [
-                      {
-                        "id": "custom.cellOptions",
-                        "value": {
-                          "type": "color-text"
-                        }
-                      },
-                      {
-                        "id": "color",
-                        "value": {
-                          "mode": "thresholds"
-                        }
-                      },
-                      {
-                        "id": "thresholds",
-                        "value": {
-                          "mode": "absolute",
-                          "steps": [
-                            {
-                              "color": "text",
-                              "value": 0
-                            },
-                            {
-                              "color": "orange",
-                              "value": 0.5
-                            }
-                          ]
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
-                      "options": "Failure"
-                    },
-                    "properties": [
-                      {
-                        "id": "unit",
-                        "value": "percentunit"
-                      },
-                      {
-                        "id": "decimals",
-                        "value": 1
-                      },
-                      {
-                        "id": "custom.cellOptions",
-                        "value": {
-                          "mode": "basic",
-                          "type": "color-background"
-                        }
-                      },
-                      {
-                        "id": "color",
-                        "value": {
-                          "mode": "thresholds"
-                        }
-                      },
-                      {
-                        "id": "thresholds",
-                        "value": {
-                          "mode": "absolute",
-                          "steps": [
-                            {
-                              "color": "green",
-                              "value": 0
-                            },
-                            {
-                              "color": "orange",
-                              "value": 0.000001
-                            },
-                            {
-                              "color": "red",
-                              "value": 0.5
-                            }
-                          ]
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byType",
-                      "options": "string"
-                    },
-                    "properties": [
-                      {
-                        "id": "filterable",
-                        "value": false
-                      },
-                      {
-                        "id": "custom.filterable",
-                        "value": false
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byType",
-                      "options": "string",
-                      "scope": "nested"
-                    },
-                    "properties": [
-                      {
-                        "id": "filterable",
-                        "value": false
-                      },
-                      {
-                        "id": "custom.filterable",
-                        "value": false
-                      }
-                    ]
-                  }
-                ]
+                "overrides": []
               }
             }
           }
@@ -9201,7 +9068,7 @@
         "spec": {
           "id": 55,
           "title": "Failed requests (time range)",
-          "description": "HTTP requests answered 429 or 5xx, or with no response (error), over the time range, by host, operation and code, and their share of that operation's requests to the host: what wastes the windows of a host. 4xx is left out, see Requests by host and code.",
+          "description": "HTTP requests answered 429 or 5xx, or with no response (error), over the time range, by host, operation and code, and their share of that operation's requests to the host: what wastes the windows of a host. 4xx is left out: a registry with token authentication answers the ping of each check with 401. Hidden when empty.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -9433,7 +9300,7 @@
         "spec": {
           "id": 13,
           "title": "Failing images by host and reason",
-          "description": "Images whose last check or copy failed, by host and reason, each counted once whatever the resources tracking it: an origin or alternative failing its check (ManifestNotFound: gone upstream), a copy failing on its source or destination. A verdict changes when the ring or the copy reaches the image, so this follows the pace; Requests by host and code in the Pacing tab reacts at once.",
+          "description": "Images whose last check or copy failed, by host and reason, each counted once whatever the resources tracking it: an origin or alternative failing its check (ManifestNotFound: gone upstream), a copy failing on its source or destination. A verdict changes when the ring or the copy reaches the image, so this follows the pace; Requests by host and operation in the Pacing tab reacts at once.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -11583,6 +11450,21 @@
                                   "element": {
                                     "kind": "ElementReference",
                                     "name": "panel-5-5-2"
+                                  },
+                                  "conditionalRendering": {
+                                    "kind": "ConditionalRenderingGroup",
+                                    "spec": {
+                                      "visibility": "show",
+                                      "condition": "and",
+                                      "items": [
+                                        {
+                                          "kind": "ConditionalRenderingData",
+                                          "spec": {
+                                            "value": true
+                                          }
+                                        }
+                                      ]
+                                    }
                                   }
                                 }
                               }
