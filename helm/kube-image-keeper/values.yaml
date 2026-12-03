@@ -402,6 +402,31 @@ config:
     ecr-public.aws.com:
       requestInterval: 1s
 
+# An ImageMonitor the chart creates, chart-wide: its fields are those of docs/crds.md#imagemonitor.
+imageMonitor:
+  # -- Create the ImageMonitor
+  enabled: false
+  # -- Name of the ImageMonitor, a cluster-scoped resource
+  name: all
+  # -- Labels added to the ImageMonitor, over the common labels of the chart
+  labels: {}
+  # -- Annotations added to the ImageMonitor
+  annotations: {}
+  # -- Pods it monitors, a label selector; `null` selects every pod (`{}` keeps the default, which
+  # Helm merges into). The default leaves out
+  # the pods labelled `kuik-monitor-ignore`
+  # @default -- every pod without the `kuik-monitor-ignore` label
+  podSelector:
+    matchExpressions:
+      - key: kuik-monitor-ignore
+        operator: DoesNotExist
+  # -- Namespaces it monitors, a label selector; empty selects every namespace
+  namespaceSelector: {}
+  # -- How long an image stays monitored once no pod declares it any more, a Go duration
+  unusedImageRetention: 48h
+  # -- Also monitor the alternatives the ImageAlternatives offer for each tracked image
+  monitorAlternatives: false
+
 # What the chart ships for Prometheus and Grafana, chart-wide: the three processes export
 # their series on their own metrics Service (docs/observability.md).
 monitoring:

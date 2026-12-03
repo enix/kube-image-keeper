@@ -1,0 +1,38 @@
+{{- /*
+An ImageMonitor the chart creates, off by default. Cluster-scoped, like a kuik install, which
+runs once per cluster. Its CRD comes from crds/, which Helm installs before the templates. An
+empty selector is left out: absent and empty both select everything. A retention of 0 is kept:
+it means no retention, where an absent one takes the default of the CRD.
+*/ -}}
+{{- with .Values.imageMonitor }}
+{{- if .enabled }}
+{{- if not .name }}
+{{- fail "imageMonitor.name must name the ImageMonitor" }}
+{{- end }}
+apiVersion: kuik.enix.io/v1alpha1
+kind: ImageMonitor
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- include "kube-image-keeper.labels-with" (dict "ctx" $ "labels" .labels) | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- range $key, $value := . }}
+    {{ $key }}: {{ toString $value | quote }}
+    {{- end }}
+  {{- end }}
+spec:
+  {{- with .podSelector }}
+  podSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .namespaceSelector }}
+  namespaceSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if not (kindIs "invalid" .unusedImageRetention) }}
+  unusedImageRetention: {{ toString .unusedImageRetention | quote }}
+  {{- end }}
+  monitorAlternatives: {{ if .monitorAlternatives }}true{{ else }}false{{ end }}
+{{- end }}
+{{- end }}
