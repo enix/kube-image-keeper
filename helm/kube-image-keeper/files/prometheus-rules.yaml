@@ -291,7 +291,7 @@ groups:
           )
         for: 15m
         labels:
-          severity: critical
+          severity: warning
         annotations:
           summary: A check ring is stuck.
           description: >-
@@ -423,7 +423,7 @@ groups:
           ) > 0
         for: 5m
         labels:
-          severity: critical
+          severity: warning
         annotations:
           summary: A status list leaves entries out.
           description: >-
@@ -476,7 +476,7 @@ groups:
           ) > 1
         for: 10m
         labels:
-          severity: critical
+          severity: warning
         annotations:
           summary: The kuik webhook is slow.
           description: >-

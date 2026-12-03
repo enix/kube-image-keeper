@@ -369,16 +369,16 @@ The `description` of each alert says what happened and what to do.
 | `KuikMirrorOrphanTagsGrowing` | `mirror` | `warning` | `orphanTagsGrowing: 50` |
 | `KuikMirrorManyOrphanDeletions` | `mirror` | `warning` | `manyOrphanDeletions: 20` |
 | `KuikCheckLapOverrunning` | `pacing` | `warning` | |
-| `KuikCheckLapStalled` | `pacing` | `critical` | |
+| `KuikCheckLapStalled` | `pacing` | `warning` | |
 | `KuikCopyBudgetSaturated` | `pacing` | `warning` | |
 | `KuikRegistryQuotaExceeded` | `registry` | `warning` | |
 | `KuikRegistryUnreachable` | `registry` | `warning` | `registryUnreachableImages: 4` |
 | `KuikRegistryUnauthorized` | `registry` | `warning` | |
 | `KuikStatusListNearCapacity` | `status` | `warning` | |
-| `KuikStatusListDropping` | `status` | `critical` | |
+| `KuikStatusListDropping` | `status` | `warning` | |
 | `KuikSecretApplyFailing` | `secrets` | `critical` | |
 | `KuikSecretApplyFlapping` | `secrets` | `warning` | |
-| `KuikWebhookLatencyHigh` | `controller` | `critical` | `webhookLatencyP99Seconds: 1` |
+| `KuikWebhookLatencyHigh` | `controller` | `warning` | `webhookLatencyP99Seconds: 1` |
 | `KuikReconcileErrors` | `controller` | `warning` | |
 | `KuikWorkqueueBacklog` | `controller` | `warning` | `workqueueBacklogSeconds: 300` |
 | `KuikWebhookFailingOpen` | `apiserver` | `warning` | |
