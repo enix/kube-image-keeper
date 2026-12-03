@@ -829,7 +829,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "sum(max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", kind=\"ImageMonitor\", reference=\"origin\", availability=\"unavailable\"}))",
+                        "expr": "sum(max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", kind=\"ImageMonitor\", reference=\"origin\", availability=\"unavailable\"}))",
                         "instant": false,
                         "legendFormat": "__auto",
                         "range": true
@@ -915,7 +915,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "(sum(max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", kind=\"ImageMonitor\", reference=\"origin\", availability=\"unavailable\"})) or 0 * sum(max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", kind=\"ImageMonitor\", reference=\"origin\"}))) / (sum(max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", kind=\"ImageMonitor\", reference=\"origin\"})) > 0)",
+                        "expr": "(sum(max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", kind=\"ImageMonitor\", reference=\"origin\", availability=\"unavailable\"})) or 0 * sum(max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", kind=\"ImageMonitor\", reference=\"origin\"}))) / (sum(max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", kind=\"ImageMonitor\", reference=\"origin\"})) > 0)",
                         "instant": true,
                         "legendFormat": "unavailable",
                         "range": false
@@ -5327,7 +5327,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "(sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", reference=\"origin\", availability=\"unavailable\"})) or 0 * sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", reference=\"origin\"}))) / (sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", reference=\"origin\"})) > 0)",
+                        "expr": "(sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", reference=\"origin\", availability=\"unavailable\"})) or 0 * sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", reference=\"origin\"}))) / (sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", reference=\"origin\"})) > 0)",
                         "instant": true,
                         "legendFormat": "{{reference}}",
                         "range": false
@@ -5348,7 +5348,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "(sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", reference=\"alternatives\", availability=\"unavailable\"})) or 0 * sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", reference=\"alternatives\"}))) / (sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", reference=\"alternatives\"})) > 0)",
+                        "expr": "(sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", reference=\"alternatives\", availability=\"unavailable\"})) or 0 * sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", reference=\"alternatives\"}))) / (sum without (kind, name, state, availability) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", reference=\"alternatives\"})) > 0)",
                         "instant": true,
                         "legendFormat": "{{reference}}",
                         "range": false
@@ -5439,7 +5439,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "sum without (kind, name, reference, state) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", reference!=\"copy\"}))",
+                        "expr": "sum without (kind, name, reference, state) (max without (instance, pod, endpoint, container, service) (kuik_images_checked{cluster=\"$cluster\", kind=~\"$kind\", name=~\"$name\", state=~\"$state\", reference!=\"copy\"}))",
                         "instant": false,
                         "legendFormat": "{{availability}}",
                         "range": true
@@ -12125,15 +12125,17 @@
           "current": {
             "text": [
               "running",
-              "standby"
+              "standby",
+              "unknown"
             ],
             "value": [
               "running",
-              "standby"
+              "standby",
+              "unknown"
             ]
           },
           "label": "State",
-          "description": "What the cluster does with an unavailable origin or alternative. Retained images are left out by default: no pod declares them any more, and a private one fails as Unauthorized once its pods are gone with their pull secrets.",
+          "description": "What the cluster does with an unavailable origin or alternative. Retained images are left out by default: no pod declares them any more, and a private one fails as Unauthorized once its pods are gone with their pull secrets. unknown, on the counts only, holds the unavailable images a restart keeps before their next check.",
           "hide": "dontHide",
           "refresh": "onTimeRangeChanged",
           "skipUrlSync": false,
@@ -12146,7 +12148,7 @@
             },
             "spec": {
               "qryType": 5,
-              "query": "label_values(kuik_images_tracked{cluster=\"$cluster\"}, state)",
+              "query": "label_values(kuik_images_checked{cluster=\"$cluster\"}, state)",
               "refId": "state"
             }
           },
