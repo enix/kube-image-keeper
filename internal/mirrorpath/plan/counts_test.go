@@ -8,6 +8,7 @@ import (
 	kuikv1alpha1 "github.com/enix/kube-image-keeper/api/kuik/v1alpha1"
 	"github.com/enix/kube-image-keeper/internal/imagepath"
 	"github.com/enix/kube-image-keeper/internal/mirrorpath"
+	"github.com/enix/kube-image-keeper/internal/status/imagemetrics"
 )
 
 var _ = Describe("Counts", func() {
@@ -33,12 +34,17 @@ var _ = Describe("Counts", func() {
 	pending := func(ref, origin string) kuikv1alpha1.PendingDeletion {
 		return kuikv1alpha1.PendingDeletion{Ref: ref, Origin: origin, UnusedSince: metav1.Now()}
 	}
+	// copyCounts is status.images.copy, as Counts computes it.
+	copyCounts := func(o Observed) kuikv1alpha1.CopyCounts {
+		c, _ := Counts(o)
+		return c
+	}
 
 	It("counts as running a reference whose destination reference a container carries", func() {
 		o := observed(app, tool)
 		o.Images = []string{mirrorpath.Destination(destinationPath, parse(app), clusterID), tool}
 
-		Expect(Counts(o).Running).To(Equal(int32(1)))
+		Expect(copyCounts(o).Running).To(Equal(int32(1)))
 	})
 
 	It("counts as standby a reference a pod declares whose destination reference no container carries, copied or not", func() {
@@ -46,7 +52,7 @@ var _ = Describe("Counts", func() {
 		o.Images = []string{app, tool}
 		o.SelfChecked[app] = true
 
-		c := Counts(o)
+		c := copyCounts(o)
 		Expect(c.Standby).To(Equal(int32(2)))
 		Expect(c.Tracked).To(Equal(c.Running + c.Standby + c.Retained))
 	})
@@ -59,7 +65,7 @@ var _ = Describe("Counts", func() {
 			pending(destinationPath+"ghcr.io/acme/job:sha256-x_"+clusterID, pinned),
 		}
 
-		c := Counts(o)
+		c := copyCounts(o)
 		Expect(c.Retained).To(Equal(int32(1)))
 		Expect(c.Tracked).To(Equal(int32(1)))
 	})
@@ -71,7 +77,7 @@ var _ = Describe("Counts", func() {
 			pending(destinationPath+"ghcr.io/acme/job:sha256-x_"+clusterID, ""),
 		}
 
-		c := Counts(o)
+		c := copyCounts(o)
 		Expect(c.OrphanTags).To(Equal(int32(2)))
 		Expect(c.Tracked).To(BeZero())
 	})
@@ -80,16 +86,51 @@ var _ = Describe("Counts", func() {
 		o := observed(app, tool)
 		o.SelfChecked[app] = true
 
-		c := Counts(o)
+		c := copyCounts(o)
 		Expect(c.Available).To(Equal(int32(1)))
 		Expect(c.Unavailable).To(Equal(int32(1)))
 	})
+
+	// Each entry tracks app and tool in one state, app found at the destination, tool not.
+	DescribeTable("counts each reference available or unavailable under its own state",
+		func(state string, track func(o *Observed)) {
+			o := observed()
+			track(&o)
+			o.SelfChecked[app] = true
+
+			images := Images(o)
+			for _, s := range []string{imagemetrics.StateRunning, imagemetrics.StateStandby, imagemetrics.StateRetained} {
+				want := imagemetrics.StateCounts{}
+				if s == state {
+					want = imagemetrics.StateCounts{Tracked: 2, Available: 1, Unavailable: 1}
+				}
+				Expect(images.States[s]).To(Equal(want), s)
+			}
+		},
+		Entry("running", imagemetrics.StateRunning, func(o *Observed) {
+			o.Live = []imagepath.Reference{parse(app), parse(tool)}
+			o.Images = []string{
+				mirrorpath.Destination(destinationPath, parse(app), clusterID),
+				mirrorpath.Destination(destinationPath, parse(tool), clusterID),
+			}
+		}),
+		Entry("standby", imagemetrics.StateStandby, func(o *Observed) {
+			o.Live = []imagepath.Reference{parse(app), parse(tool)}
+			o.Images = []string{app, tool}
+		}),
+		Entry("retained", imagemetrics.StateRetained, func(o *Observed) {
+			o.Status.PendingDeletion = []kuikv1alpha1.PendingDeletion{
+				pending(destinationPath+"quay.io/acme/app:v1_"+clusterID, app),
+				pending(destinationPath+"quay.io/acme/tool:v2_"+clusterID, tool),
+			}
+		}),
+	)
 
 	It("counts as available a reference copied since the last self-check", func() {
 		o := observed(app)
 		o.Copied[app] = true
 
-		Expect(Counts(o).Available).To(Equal(int32(1)))
+		Expect(copyCounts(o).Available).To(Equal(int32(1)))
 	})
 
 	It("counts as drifted every drifted reference, beyond the capped driftedImages", func() {
@@ -97,7 +138,7 @@ var _ = Describe("Counts", func() {
 		o.Drifted = map[string]bool{app: true, tool: true}
 		o.Status.DriftedImages = []kuikv1alpha1.MirrorDriftedImage{{Ref: app, UpstreamDigest: "sha256:b", CopiedDigest: "sha256:a"}}
 
-		Expect(Counts(o).Drifted).To(Equal(int32(2)))
+		Expect(copyCounts(o).Drifted).To(Equal(int32(2)))
 	})
 
 	It("counts as missingSource every failing copy with reason SourceNotFound, beyond the capped failedImageCopies", func() {
@@ -109,7 +150,7 @@ var _ = Describe("Counts", func() {
 		}
 		o.Status.FailedImageCopies = []kuikv1alpha1.FailedImageCopy{{Ref: app, Reason: kuikv1alpha1.CopySourceNotFound}}
 
-		Expect(Counts(o).MissingSource).To(Equal(int32(2)))
+		Expect(copyCounts(o).MissingSource).To(Equal(int32(2)))
 	})
 })
 

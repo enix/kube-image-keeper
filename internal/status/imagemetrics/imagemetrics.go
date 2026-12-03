@@ -10,6 +10,8 @@ import (
 	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
+
+	kuikv1alpha1 "github.com/enix/kube-image-keeper/api/kuik/v1alpha1"
 )
 
 // The populations of the reference label, named after the status block they mirror.
@@ -41,6 +43,19 @@ const (
 type Counts struct {
 	Running, Standby, Retained int32
 	Available, Unavailable     int32
+
+	// States is a stub of the test commit: the fix replaces the fields above.
+	States map[string]StateCounts
+}
+
+// StateCounts is a stub of the test commit.
+type StateCounts struct {
+	Tracked, Available, Unavailable int32
+}
+
+// Status is a stub of the test commit.
+func (c Counts) Status() kuikv1alpha1.ImageCounts {
+	return kuikv1alpha1.ImageCounts{}
 }
 
 // Exporter exports the image series of the resources of one controller.

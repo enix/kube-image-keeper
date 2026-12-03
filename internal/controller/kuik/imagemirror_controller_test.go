@@ -41,6 +41,7 @@ import (
 	"github.com/enix/kube-image-keeper/internal/routing"
 	"github.com/enix/kube-image-keeper/internal/routing/podrecord"
 	"github.com/enix/kube-image-keeper/internal/status/condition"
+	"github.com/enix/kube-image-keeper/internal/status/imagemetrics"
 )
 
 var _ = Describe("ImageMirror Controller", func() {
@@ -4027,20 +4028,29 @@ var _ = Describe("ImageMirror Controller", func() {
 			return mirrorLabels(map[string]string{"reference": "copy", "state": state})
 		}
 
-		It("exports the images.copy gauges as kuik_images_tracked, kuik_images_checked and kuik_mirror_tags_orphan", func() {
+		It("exports the images.copy gauges as kuik_images_tracked, kuik_images_checked by state and availability, and kuik_mirror_tags_orphan", func() {
 			src := h.source()
 			src.Push("acme/app:v1", registrytest.Image())
-			createPod(h.namespace(), unique("pod"), container{name: appContainer, image: src.Host() + "/acme/app:v1"})
+			// A source of its own, holding nothing: its image is never copied, whatever the window
+			// that copies acme/app does.
+			empty := h.source()
+			createPod(h.namespace(), unique("pod"),
+				container{name: appContainer, image: src.Host() + "/acme/app:v1"},
+				container{name: "missing", image: empty.Host() + "/acme/missing:v1"},
+			)
 			h.mirror()
 			h.orphan("old", "v1_"+mirrorClusterID)
 			h.copyAll(1)
 			h.pass()
 			h.reconcile()
 
-			standby, _ := gauge(h.metrics, "kuik_images_tracked", copyLabels("standby"))
-			Expect(standby).To(Equal(1.0))
-			available, _ := gauge(h.metrics, "kuik_images_checked", copyLabels("available"))
-			Expect(available).To(Equal(1.0))
+			standby, ok := gauge(h.metrics, "kuik_images_tracked", copyLabels(imagemetrics.StateStandby))
+			Expect(ok).To(BeTrue())
+			Expect(standby).To(Equal(2.0))
+			expectChecked(h.metrics, mirrorLabels(map[string]string{labelReference: imagemetrics.ReferenceCopy}), map[checkedCell]float64{
+				{imagemetrics.StateStandby, availabilityAvailable}:   1,
+				{imagemetrics.StateStandby, availabilityUnavailable}: 1,
+			})
 			orphans, _ := gauge(h.metrics, "kuik_mirror_tags_orphan", mirrorLabels(nil))
 			Expect(orphans).To(Equal(1.0))
 		})

@@ -9,6 +9,7 @@ import (
 	kuikv1alpha1 "github.com/enix/kube-image-keeper/api/kuik/v1alpha1"
 	"github.com/enix/kube-image-keeper/internal/imagepath"
 	"github.com/enix/kube-image-keeper/internal/mirrorpath"
+	"github.com/enix/kube-image-keeper/internal/status/imagemetrics"
 )
 
 // Observed is what a mirror's status counts are computed from.
@@ -34,7 +35,7 @@ type Observed struct {
 }
 
 // Counts computes status.images.copy. See docs/v3/status.md, "ImageMirror".
-func Counts(o Observed) kuikv1alpha1.CopyCounts {
+func Counts(o Observed) (kuikv1alpha1.CopyCounts, imagemetrics.Counts) {
 	var c kuikv1alpha1.CopyCounts
 	images := toSet(o.Images)
 	tracked := map[string]bool{}
@@ -74,7 +75,12 @@ func Counts(o Observed) kuikv1alpha1.CopyCounts {
 			c.MissingSource++
 		}
 	}
-	return c
+	return c, imagemetrics.Counts{}
+}
+
+// Images is a stub of the test commit.
+func Images(Observed) imagemetrics.Counts {
+	return imagemetrics.Counts{}
 }
 
 func toSet(values []string) map[string]bool {
