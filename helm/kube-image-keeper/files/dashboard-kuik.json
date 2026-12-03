@@ -11964,7 +11964,7 @@
               "name": "$datasource"
             },
             "spec": {
-              "qryType": 5,
+              "qryType": 1,
               "query": "label_values(kuik_build_info, cluster)",
               "refId": "cluster"
             }
@@ -11998,7 +11998,7 @@
               "name": "$datasource"
             },
             "spec": {
-              "qryType": 5,
+              "qryType": 1,
               "query": "label_values({__name__=~\"kuik_images_tracked|kuik_routing_containers\", cluster=\"$cluster\"}, kind)",
               "refId": "kind"
             }
@@ -12033,7 +12033,7 @@
               "name": "$datasource"
             },
             "spec": {
-              "qryType": 5,
+              "qryType": 1,
               "query": "label_values(kuik_status_list_capacity{cluster=\"$cluster\", kind=~\"$kind\"}, name)",
               "refId": "name"
             }
@@ -12068,7 +12068,7 @@
               "name": "$datasource"
             },
             "spec": {
-              "qryType": 5,
+              "qryType": 1,
               "query": "label_values(kuik_registry_http_requests_total{cluster=\"$cluster\"}, registry)",
               "refId": "registry"
             }
@@ -12103,7 +12103,7 @@
               "name": "$datasource"
             },
             "spec": {
-              "qryType": 5,
+              "qryType": 1,
               "query": "label_values(kuik_image_origin_unavailable{cluster=\"$cluster\"}, reason)",
               "refId": "reason"
             }
@@ -12147,7 +12147,7 @@
               "name": "$datasource"
             },
             "spec": {
-              "qryType": 5,
+              "qryType": 1,
               "query": "label_values(kuik_images_checked{cluster=\"$cluster\"}, state)",
               "refId": "state"
             }
@@ -12200,7 +12200,7 @@
               "name": "$datasource"
             },
             "spec": {
-              "qryType": 5,
+              "qryType": 1,
               "query": "label_values(kuik_build_info{cluster=\"$cluster\"}, job)",
               "refId": "job"
             }
