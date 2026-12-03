@@ -106,6 +106,7 @@ var _ = Describe("Counts", func() {
 				}
 				Expect(images.States[s]).To(Equal(want), s)
 			}
+			Expect(images.Unknown).To(BeZero())
 		},
 		Entry("running", imagemetrics.StateRunning, func(o *Observed) {
 			o.Live = []imagepath.Reference{parse(app), parse(tool)}

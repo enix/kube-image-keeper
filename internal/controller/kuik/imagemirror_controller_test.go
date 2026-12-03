@@ -4028,7 +4028,7 @@ var _ = Describe("ImageMirror Controller", func() {
 			return mirrorLabels(map[string]string{"reference": "copy", "state": state})
 		}
 
-		It("exports the images.copy gauges as kuik_images_tracked, kuik_images_checked by state and availability, and kuik_mirror_tags_orphan", func() {
+		It("exports the images.copy gauges as kuik_images_tracked, kuik_images_checked by state and availability, unknown at 0, and kuik_mirror_tags_orphan", func() {
 			src := h.source()
 			src.Push("acme/app:v1", registrytest.Image())
 			// A source of its own, holding nothing: its image is never copied, whatever the window
