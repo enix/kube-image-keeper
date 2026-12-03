@@ -21,41 +21,89 @@ const (
 	ReferenceCopy         = "copy"
 )
 
-// The values of the state label of kuik_images_tracked, which the series of an unavailable
-// origin or alternative carry too: what the cluster does with a reference.
+// The values of the state label of kuik_images_tracked and kuik_images_checked, which the
+// series of an unavailable origin or alternative carry too: what the cluster does with a
+// reference.
 const (
 	StateRunning  = "running"
 	StateStandby  = "standby"
 	StateRetained = "retained"
 )
 
-// The labels of the series.
+// states are the states a reference can be in, in the order they are exported.
+var states = []string{StateRunning, StateStandby, StateRetained}
+
+// The values of the availability label of kuik_images_checked, named after the status fields.
 const (
-	labelKind      = "kind"
-	labelName      = "name"
-	labelReference = "reference"
-	labelState     = "state"
-	labelImage     = "image"
-	labelRegistry  = "registry"
+	availabilityAvailable   = "available"
+	availabilityUnavailable = "unavailable"
 )
 
-// Counts are the gauges of one population of a resource.
-type Counts struct {
-	Running, Standby, Retained int32
-	Available, Unavailable     int32
+// The labels of the series.
+const (
+	labelKind         = "kind"
+	labelName         = "name"
+	labelReference    = "reference"
+	labelState        = "state"
+	labelAvailability = "availability"
+	labelImage        = "image"
+	labelRegistry     = "registry"
+)
 
-	// States is a stub of the test commit: the fix replaces the fields above.
+// Counts are the gauges of one population of a resource: its references by state, each state
+// split by the verdict of their last check.
+type Counts struct {
+	// States are the references of each state, keyed by StateRunning, StateStandby and
+	// StateRetained.
 	States map[string]StateCounts
 }
 
-// StateCounts is a stub of the test commit.
+// StateCounts are the references of one state.
 type StateCounts struct {
+	// Tracked counts every reference of the state, Available and Unavailable those whose last
+	// check returned that verdict: a reference not checked yet is in neither.
 	Tracked, Available, Unavailable int32
 }
 
-// Status is a stub of the test commit.
+// Track counts one reference of state.
+func (c *Counts) Track(state string) {
+	c.update(state, func(s *StateCounts) { s.Tracked++ })
+}
+
+// Check counts the verdict of the last check of one reference of state.
+func (c *Counts) Check(state string, available bool) {
+	c.update(state, func(s *StateCounts) {
+		if available {
+			s.Available++
+		} else {
+			s.Unavailable++
+		}
+	})
+}
+
+func (c *Counts) update(state string, f func(*StateCounts)) {
+	if c.States == nil {
+		c.States = map[string]StateCounts{}
+	}
+	s := c.States[state]
+	f(&s)
+	c.States[state] = s
+}
+
+// Status is the status.images block of the population: the totals over every state.
 func (c Counts) Status() kuikv1alpha1.ImageCounts {
-	return kuikv1alpha1.ImageCounts{}
+	running, standby, retained := c.States[StateRunning], c.States[StateStandby], c.States[StateRetained]
+	out := kuikv1alpha1.ImageCounts{
+		Running:  running.Tracked,
+		Standby:  standby.Tracked,
+		Retained: retained.Tracked,
+	}
+	for _, s := range []StateCounts{running, standby, retained} {
+		out.Tracked += s.Tracked
+		out.Available += s.Available
+		out.Unavailable += s.Unavailable
+	}
+	return out
 }
 
 // Exporter exports the image series of the resources of one controller.
@@ -73,6 +121,7 @@ type resource struct{ kind, name string }
 // there.
 func New(registerer prometheus.Registerer) (*Exporter, error) {
 	// The HELP texts are those of docs/v3/observability.md, word for word, but for
+	// kuik_images_checked, whose state label docs/observability.md describes, and
 	// kuik_image_drifted, which no longer covers an ImageMonitor: the two controllers register
 	// the same definition.
 	tracked, err := register(registerer, prometheus.NewGaugeVec(prometheus.GaugeOpts{
@@ -84,8 +133,8 @@ func New(registerer prometheus.Registerer) (*Exporter, error) {
 	}
 	checked, err := register(registerer, prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "kuik_images_checked",
-		Help: "References whose last check returned a verdict, by verdict",
-	}, []string{labelKind, labelName, labelReference, labelState}))
+		Help: "References whose last check returned a verdict, by `availability` and by `state`, as on kuik_images_tracked",
+	}, []string{labelKind, labelName, labelReference, labelState, labelAvailability}))
 	if err != nil {
 		return nil, err
 	}
@@ -111,13 +160,14 @@ func register(registerer prometheus.Registerer, c *prometheus.GaugeVec) (*promet
 	return c, err
 }
 
-// SetCounts exports the counts of the population reference of the resource (kind, name).
+// SetCounts exports the counts of the population reference of the resource (kind, name), every
+// combination of state and availability included, at 0 when empty.
 func (e *Exporter) SetCounts(kind, name, reference string, c Counts) {
-	for state, value := range map[string]int32{StateRunning: c.Running, StateStandby: c.Standby, StateRetained: c.Retained} {
-		e.tracked.WithLabelValues(kind, name, reference, state).Set(float64(value))
-	}
-	for state, value := range map[string]int32{"available": c.Available, "unavailable": c.Unavailable} {
-		e.checked.WithLabelValues(kind, name, reference, state).Set(float64(value))
+	for _, state := range states {
+		s := c.States[state]
+		e.tracked.WithLabelValues(kind, name, reference, state).Set(float64(s.Tracked))
+		e.checked.WithLabelValues(kind, name, reference, state, availabilityAvailable).Set(float64(s.Available))
+		e.checked.WithLabelValues(kind, name, reference, state, availabilityUnavailable).Set(float64(s.Unavailable))
 	}
 }
 

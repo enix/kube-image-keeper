@@ -363,15 +363,14 @@ func (r *ImageMonitorReconciler) track(ctx context.Context, im *kuikv1alpha1.Ima
 	})
 	slices.SortFunc(retained, func(a, b kuikv1alpha1.RetainedImage) int { return cmp.Compare(a.Ref, b.Ref) })
 
-	counts := imagemetrics.Counts{Retained: int32(len(retained))}
+	var counts imagemetrics.Counts
+	// states are what the cluster does with each tracked origin.
+	states := make(map[string]string, len(declared)+len(retained))
 	digests := make(map[string]string, len(declared))
 	tracked := make([]string, 0, len(declared)+len(retained))
 	for ref, d := range declared {
-		if d.state() == imagemetrics.StateRunning {
-			counts.Running++
-		} else {
-			counts.Standby++
-		}
+		states[ref] = d.state()
+		counts.Track(d.state())
 		digest := d.digest
 		if digest == "" {
 			// The container has not reported its image yet: keep the digest last seen.
@@ -381,6 +380,9 @@ func (r *ImageMonitorReconciler) track(ctx context.Context, im *kuikv1alpha1.Ima
 		tracked = append(tracked, ref)
 	}
 	for _, e := range retained {
+		// An origin no pod declares is tracked for its retention alone.
+		states[e.Ref] = imagemetrics.StateRetained
+		counts.Track(imagemetrics.StateRetained)
 		tracked = append(tracked, e.Ref)
 	}
 
@@ -428,15 +430,10 @@ func (r *ImageMonitorReconciler) track(ctx context.Context, im *kuikv1alpha1.Ima
 	unavailable := make([]kuikv1alpha1.UnavailableImage, 0, len(verdicts))
 	failing := map[string]originFailure{}
 	for ref, v := range verdicts {
+		state := states[ref]
+		counts.Check(state, v.reason == "")
 		if v.reason == "" {
-			counts.Available++
 			continue
-		}
-		counts.Unavailable++
-		// An origin no pod declares is tracked for its retention alone.
-		state := imagemetrics.StateRetained
-		if d, ok := declared[ref]; ok {
-			state = d.state()
 		}
 		failing[ref] = originFailure{reason: v.reason, state: state}
 		unavailable = append(unavailable, kuikv1alpha1.UnavailableImage{
@@ -453,11 +450,12 @@ func (r *ImageMonitorReconciler) track(ctx context.Context, im *kuikv1alpha1.Ima
 	// verdict again, the images they left out may still fail, so the report never goes below
 	// what the status persisted, within what the images with no verdict yet can account for. A
 	// reference that does not parse is on no ring and never gets a verdict: it holds nothing.
+	origin := counts.Status()
 	checked := checkable(tracked)
 	if held, ok := memory.held(checked); ok {
 		unknown := int32(max(len(checked)-len(verdicts), 0))
-		counts.Unavailable = max(counts.Unavailable, min(held.unavailable, counts.Unavailable+unknown))
-		pass.Hold(listUnavailableImages, min(held.truncated, max(counts.Unavailable-int32(len(unavailable)), 0)))
+		origin.Unavailable = max(origin.Unavailable, min(held.unavailable, origin.Unavailable+unknown))
+		pass.Hold(listUnavailableImages, min(held.truncated, max(origin.Unavailable-int32(len(unavailable)), 0)))
 	}
 
 	next.RetainedImages = retained
@@ -465,28 +463,22 @@ func (r *ImageMonitorReconciler) track(ctx context.Context, im *kuikv1alpha1.Ima
 	if len(unavailable) == 0 {
 		next.UnavailableImages = nil
 	}
-	next.Images = &kuikv1alpha1.MonitorImages{Origin: &kuikv1alpha1.ImageCounts{
-		Tracked:     counts.Running + counts.Standby + counts.Retained,
-		Running:     counts.Running,
-		Standby:     counts.Standby,
-		Retained:    counts.Retained,
-		Available:   counts.Available,
-		Unavailable: counts.Unavailable,
-	}}
+	next.Images = &kuikv1alpha1.MonitorImages{Origin: &origin}
 	listedAlts := checkedAlts.capped(pass, memory, alternatives)
 	next.UnavailableAlternatives = nil
 	var altCounts *imagemetrics.Counts
 	if monitorsAlternatives {
 		altCounts = &checkedAlts.counts
-		next.Images.Alternatives = alternativesStatus(checkedAlts.counts)
+		next.Images.Alternatives = checkedAlts.status()
 		if len(listedAlts) > 0 {
 			next.UnavailableAlternatives = listedAlts
 		}
 	}
-	condition.SetAnomaly(&next.Conditions, kuikv1alpha1.ConditionImagesUnavailable, counts.Unavailable > 0,
-		kuikv1alpha1.ReasonChecksFailed, fmt.Sprintf("%d images failing their check", counts.Unavailable), im.Generation)
-	condition.SetAnomaly(&next.Conditions, kuikv1alpha1.ConditionAlternativesUnavailable, checkedAlts.counts.Unavailable > 0,
-		kuikv1alpha1.ReasonChecksFailed, fmt.Sprintf("%d alternatives failing their check", checkedAlts.counts.Unavailable), im.Generation)
+	condition.SetAnomaly(&next.Conditions, kuikv1alpha1.ConditionImagesUnavailable, origin.Unavailable > 0,
+		kuikv1alpha1.ReasonChecksFailed, fmt.Sprintf("%d images failing their check", origin.Unavailable), im.Generation)
+	altUnavailable := checkedAlts.status().Unavailable
+	condition.SetAnomaly(&next.Conditions, kuikv1alpha1.ConditionAlternativesUnavailable, altUnavailable > 0,
+		kuikv1alpha1.ReasonChecksFailed, fmt.Sprintf("%d alternatives failing their check", altUnavailable), im.Generation)
 	next.Truncated = pass.End(&next.Conditions, im.Generation)
 	r.metrics.report(im.Name, counts, failing)
 	r.metrics.reportAlternatives(im.Name, altCounts, checkedAlts.failing)

@@ -132,14 +132,19 @@ destination.
 | Metric | Type | Value |
 | ------ | ---- | ----- |
 | `kuik_images_tracked{kind, name, reference, state}` | gauge | References the mirror holds at its destination (`reference="copy"`), by `state`: `running`, `standby`, `retained` |
-| `kuik_images_checked{kind, name, reference, state}` | gauge | The same references by verdict of the last destination pass or copy: `available`, `unavailable` |
+| `kuik_images_checked{kind, name, reference, state, availability}` | gauge | The same references by `state`, and by `availability`, the verdict of the last destination pass or copy: `available`, `unavailable` |
 | `kuik_mirror_tags_orphan{kind, name}` | gauge | Tags of this cluster the sweep found that no tracked reference accounts for, held before deletion. Counted in tags |
 | `kuik_mirror_copies_total{kind, name, reason}` | counter | Images pushed to the destination, by `reason`: `Initial`, `Recopy` after a copy went missing, `Resync` after an upstream digest moved |
 | `kuik_mirror_tags_deleted_total{kind, name, reason}` | counter | Tags deleted once their retention elapsed, by `reason`: `Unused`, `Orphan` |
 | `kuik_mirror_self_checked_timestamp_seconds{kind, name}` | gauge | End of the last whole destination pass, `status.selfChecked`. Read back from the status at the first reconcile after a restart |
 | `kuik_mirror_copy_duration_seconds{kind, name}` | histogram | Seconds one copy took. Off by default: one series per bucket per mirror. Enable it with `metrics.copyDuration: true` in the [global config](./configuration.md) |
 
+Both series export every combination of their labels, at 0 when empty.
+
 `sum without(state) (kuik_images_tracked{reference="copy"})` is `status.images.copy.tracked`.
+`sum without(state) (kuik_images_checked{reference="copy", availability="unavailable"})` is
+`status.images.copy.unavailable`, and `availability="available"` gives
+`status.images.copy.available`.
 
 `kuik_mirror_copies_total` and `kuik_mirror_tags_deleted_total` export every `reason` at 0 from
 the start of the mirror's first reconcile, before its first destination pass. `increase()` and
@@ -152,13 +157,19 @@ An `ImageMonitor` exports the origin references of the pods it selects, `status.
 | Metric | Type | Value |
 | ------ | ---- | ----- |
 | `kuik_images_tracked{kind, name, reference, state}` | gauge | Origin references the monitor tracks (`reference="origin"`), or their alternatives (`reference="alternatives"`), by `state`: `running`, `standby`, `retained` |
-| `kuik_images_checked{kind, name, reference, state}` | gauge | The same references by verdict of their last check: `available`, `unavailable` |
+| `kuik_images_checked{kind, name, reference, state, availability}` | gauge | The same references by `state`, and by `availability`, the verdict of their last check: `available`, `unavailable` |
+
+Both series export every combination of their labels for each population, at 0 when empty.
 
 `sum without(state) (kuik_images_tracked{reference="origin"})` is `status.images.origin.tracked`.
-`sum without(state) (kuik_images_checked{reference="origin"})` falls short of it by the images
-the rings have not reached yet. A restart keeps `unavailable` at least as the status left it
-until the rings have checked every image again, and forgets the `available` verdicts: they come back as
-the rings turn, within one `cycleDuration`.
+`sum without(state) (kuik_images_checked{reference="origin", availability="unavailable"})` is
+`status.images.origin.unavailable`, and `availability="available"` gives
+`status.images.origin.available`; the same holds for `reference="alternatives"`.
+`sum without(state, availability) (kuik_images_checked{reference="origin"})` falls short of
+`status.images.origin.tracked` by the images the rings have not reached yet. A restart keeps
+`unavailable` at least as the status left it until the rings have checked every image again,
+and forgets the `available` verdicts: they come back as the rings turn, within one
+`cycleDuration`.
 
 ### Anomalies
 

@@ -265,8 +265,8 @@ groups:
         expr: >-
           kuik:copy_budget_saturation > 0.95
           and ignoring (registry, operation) (
-            sum without (instance, pod, endpoint, container, service, job, kind, name, reference, state) (
-              kuik_images_checked{kind="ImageMirror", state="unavailable"}
+            sum without (instance, pod, endpoint, container, service, job, kind, name, reference, state, availability) (
+              kuik_images_checked{kind="ImageMirror", availability="unavailable"}
             ) > 0
           )
         for: 2h
