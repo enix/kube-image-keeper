@@ -70,7 +70,7 @@ another sidecar replaces it whole. Helm merges the maps of the values, so the de
       "label" (default .name .label)
       "query" (dict "kind" "DataQuery" "group" "prometheus" "version" "v0"
         "datasource" (dict "name" "$datasource")
-        "spec" (dict "qryType" 5 "query" .query "refId" .name))
+        "spec" (dict "qryType" 1 "query" .query "refId" .name))
       "multi" (default false .multi)
       "includeAll" $includeAll
       "allValue" (ternary ".*" "" $includeAll)
