@@ -92,12 +92,10 @@ func newMirrorMetrics(registerer prometheus.Registerer) (*mirrorMetrics, error) 
 	return m, nil
 }
 
-// report exports the gauges of one status write of the mirror name.
-func (m *mirrorMetrics) report(kind, name string, counts kuikv1alpha1.CopyCounts, failed map[string]copyFailure, drifted []string) {
-	m.images.SetCounts(kind, name, imagemetrics.ReferenceCopy, imagemetrics.Counts{
-		Running: counts.Running, Standby: counts.Standby, Retained: counts.Retained,
-		Available: counts.Available, Unavailable: counts.Unavailable,
-	})
+// report exports the gauges of one status write of the mirror name: counts is its
+// status.images.copy, images the same references by state and availability.
+func (m *mirrorMetrics) report(kind, name string, counts kuikv1alpha1.CopyCounts, images imagemetrics.Counts, failed map[string]copyFailure, drifted []string) {
+	m.images.SetCounts(kind, name, imagemetrics.ReferenceCopy, images)
 	m.images.SetDrifted(kind, name, drifted)
 	m.orphanTags.WithLabelValues(kind, name).Set(float64(counts.OrphanTags))
 

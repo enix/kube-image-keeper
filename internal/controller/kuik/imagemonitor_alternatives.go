@@ -234,14 +234,7 @@ func (o *alternativeOffers) of(pods []*corev1.Pod, retained []kuikv1alpha1.Retai
 func alternativeCounts(alternatives map[string]*monitoredAlternative) imagemetrics.Counts {
 	var counts imagemetrics.Counts
 	for _, a := range alternatives {
-		switch a.state() {
-		case imagemetrics.StateRunning:
-			counts.Running++
-		case imagemetrics.StateStandby:
-			counts.Standby++
-		default:
-			counts.Retained++
-		}
+		counts.Track(a.state())
 	}
 	return counts
 }
@@ -258,16 +251,12 @@ func (a *monitoredAlternative) state() string {
 	return imagemetrics.StateRetained
 }
 
-// alternativesStatus is the images.alternatives block of counts.
-func alternativesStatus(counts imagemetrics.Counts) *kuikv1alpha1.ImageCounts {
-	return &kuikv1alpha1.ImageCounts{
-		Tracked:     counts.Running + counts.Standby + counts.Retained,
-		Running:     counts.Running,
-		Standby:     counts.Standby,
-		Retained:    counts.Retained,
-		Available:   counts.Available,
-		Unavailable: counts.Unavailable,
-	}
+// status is the images.alternatives block of report: its counts, unavailable raised to what a
+// restart holds.
+func (report *alternativeReport) status() *kuikv1alpha1.ImageCounts {
+	status := report.counts.Status()
+	status.Unavailable = max(status.Unavailable, report.held)
+	return &status
 }
 
 // watchingAlternatives maps an ImageAlternative to the ImageMonitors that monitor alternatives:
@@ -295,6 +284,8 @@ const eventAlternativeUnusable = "AlternativeUnusable"
 type alternativeReport struct {
 	// counts are the gauges of the alternatives population.
 	counts imagemetrics.Counts
+	// held is the unavailable count a restart holds, 0 once every alternative has a verdict.
+	held int32
 	// entries are the unavailableAlternatives entries, one per failing alternative and origin.
 	entries []kuikv1alpha1.UnavailableAlternative
 	// failing are the same pairs, for their series.
@@ -319,11 +310,10 @@ func checkAlternatives(alternatives map[string]*monitoredAlternative, verdicts m
 		if !ok {
 			continue
 		}
+		report.counts.Check(a.state(), v.reason == "")
 		if v.reason == "" {
-			report.counts.Available++
 			continue
 		}
-		report.counts.Unavailable++
 		for origin, sources := range a.origins {
 			// via names the first candidate offering it.
 			via := viaOf(sources[0])
@@ -443,8 +433,9 @@ func (report *alternativeReport) capped(pass *capped.Pass, memory *monitorMemory
 		func(e kuikv1alpha1.UnavailableAlternative) string { return e.Ref + "\x00" + e.DerivedFrom })
 	refs := checkable(slices.Collect(maps.Keys(alternatives)))
 	if held, ok := memory.heldAlternatives(refs); ok {
-		unknown := max(int32(len(refs))-report.counts.Available-report.counts.Unavailable, 0)
-		report.counts.Unavailable = max(report.counts.Unavailable, min(held.altUnavailable, report.counts.Unavailable+unknown))
+		counted := report.counts.Status()
+		unknown := max(int32(len(refs))-counted.Available-counted.Unavailable, 0)
+		report.held = max(counted.Unavailable, min(held.altUnavailable, counted.Unavailable+unknown))
 		// Each alternative with no verdict yet stands for at least one entry the list left out.
 		pass.Hold(listUnavailableAlternatives, min(held.altTruncated, int32(len(report.entries)-len(listed))+unknown))
 	}

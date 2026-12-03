@@ -415,7 +415,7 @@ func (r *ImageMirrorReconciler) reconcile(ctx context.Context, req ctrl.Request)
 	// The series carry every failing and drifted image, where the status keeps a sample.
 	failed, drifted := st.anomalies()
 	reasons, driftedRefs := counted(failed, drifted)
-	counts, _ := plan.Counts(plan.Observed{
+	observed := plan.Observed{
 		ClusterID:   clusterID,
 		Path:        mirror.Path,
 		Live:        live,
@@ -425,13 +425,14 @@ func (r *ImageMirrorReconciler) reconcile(ctx context.Context, req ctrl.Request)
 		Drifted:     driftedRefs,
 		Failed:      reasons,
 		Status:      next,
-	})
+	}
+	counts, images := plan.Counts(observed)
 	holdPersisted(st, im.Spec.DriftPolicy, pass, &next, &counts, desired, copying, present, copied, checked,
 		reportedFailures, reportedDrift)
 	next.Images = &kuikv1alpha1.MirrorImages{Copy: &counts}
 	condition.SetAnomaly(&next.Conditions, kuikv1alpha1.ConditionDestinationOutOfSync, counts.Unavailable > 0,
 		kuikv1alpha1.ReasonMissingImages, fmt.Sprintf("%d images not copied yet", counts.Unavailable), im.Generation)
-	r.metrics.report(resource.Kind, resource.Name, counts, failed, drifted)
+	r.metrics.report(resource.Kind, resource.Name, counts, images, failed, drifted)
 	next.Truncated = pass.End(&next.Conditions, im.Generation)
 	if notReady == nil && cleanup {
 		notReady = refusedSweep(&im, st)

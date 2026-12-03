@@ -34,53 +34,63 @@ type Observed struct {
 	Status kuikv1alpha1.ImageMirrorStatus
 }
 
-// Counts computes status.images.copy. See docs/v3/status.md, "ImageMirror".
+// Counts computes status.images.copy, and the same references by state and availability. See
+// docs/v3/status.md, "ImageMirror".
 func Counts(o Observed) (kuikv1alpha1.CopyCounts, imagemetrics.Counts) {
-	var c kuikv1alpha1.CopyCounts
-	images := toSet(o.Images)
-	tracked := map[string]bool{}
-
-	for _, ref := range o.Live {
-		tracked[ref.String()] = true
-		// A not yet copied reference is never routed to, so it is standby rather than running.
-		if images[mirrorpath.Destination(o.Path, ref, o.ClusterID)] {
-			c.Running++
-		} else {
-			c.Standby++
-		}
+	images := Images(o)
+	status := images.Status()
+	c := kuikv1alpha1.CopyCounts{
+		Tracked:     status.Tracked,
+		Running:     status.Running,
+		Standby:     status.Standby,
+		Retained:    status.Retained,
+		Available:   status.Available,
+		Unavailable: status.Unavailable,
 	}
-	// A pinned reference leaves two tags in pendingDeletion, its tag and its anchor, and
-	// tracked counts references: retained counts origins, orphanTags counts tags.
 	for _, entry := range o.Status.PendingDeletion {
-		switch {
-		case entry.Origin == "":
+		if entry.Origin == "" {
 			c.OrphanTags++
-		case !tracked[entry.Origin]:
-			tracked[entry.Origin] = true
-			c.Retained++
 		}
 	}
-	c.Tracked = c.Running + c.Standby + c.Retained
-
-	for ref := range tracked {
-		if o.SelfChecked[ref] || o.Copied[ref] {
-			c.Available++
-		}
-	}
-	c.Unavailable = c.Tracked - c.Available
-
 	c.Drifted = int32(len(o.Drifted))
 	for _, reason := range o.Failed {
 		if reason == kuikv1alpha1.CopySourceNotFound {
 			c.MissingSource++
 		}
 	}
-	return c, imagemetrics.Counts{}
+	return c, images
 }
 
-// Images is a stub of the test commit.
-func Images(Observed) imagemetrics.Counts {
-	return imagemetrics.Counts{}
+// Images counts the references the mirror tracks by state, running, standby or retained, each
+// available when the last self-check found it at the destination or it was copied since, and
+// unavailable otherwise: the copy population of kuik_images_tracked and kuik_images_checked,
+// whose totals are status.images.copy.
+func Images(o Observed) imagemetrics.Counts {
+	var c imagemetrics.Counts
+	images := toSet(o.Images)
+	tracked := map[string]bool{}
+	count := func(ref, state string) {
+		tracked[ref] = true
+		c.Track(state)
+		c.Check(state, o.SelfChecked[ref] || o.Copied[ref])
+	}
+
+	for _, ref := range o.Live {
+		// A not yet copied reference is never routed to, so it is standby rather than running.
+		state := imagemetrics.StateStandby
+		if images[mirrorpath.Destination(o.Path, ref, o.ClusterID)] {
+			state = imagemetrics.StateRunning
+		}
+		count(ref.String(), state)
+	}
+	// A pinned reference leaves two tags in pendingDeletion, its tag and its anchor, and
+	// tracked counts references: retained counts origins, orphanTags counts tags.
+	for _, entry := range o.Status.PendingDeletion {
+		if entry.Origin != "" && !tracked[entry.Origin] {
+			count(entry.Origin, imagemetrics.StateRetained)
+		}
+	}
+	return c
 }
 
 func toSet(values []string) map[string]bool {
