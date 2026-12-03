@@ -450,13 +450,15 @@ func (r *ImageMonitorReconciler) track(ctx context.Context, im *kuikv1alpha1.Ima
 	// verdict again, the images they left out may still fail, so the report never goes below
 	// what the status persisted, within what the images with no verdict yet can account for. A
 	// reference that does not parse is on no ring and never gets a verdict: it holds nothing.
-	origin := counts.Status()
+	// What it holds beyond the verdicts has no image, hence no state: it is counted unknown.
 	checked := checkable(tracked)
 	if held, ok := memory.held(checked); ok {
+		counted := counts.Status().Unavailable
 		unknown := int32(max(len(checked)-len(verdicts), 0))
-		origin.Unavailable = max(origin.Unavailable, min(held.unavailable, origin.Unavailable+unknown))
-		pass.Hold(listUnavailableImages, min(held.truncated, max(origin.Unavailable-int32(len(unavailable)), 0)))
+		counts.Unknown = max(counted, min(held.unavailable, counted+unknown)) - counted
+		pass.Hold(listUnavailableImages, min(held.truncated, max(counted+counts.Unknown-int32(len(unavailable)), 0)))
 	}
+	origin := counts.Status()
 
 	next.RetainedImages = retained
 	next.UnavailableImages = unavailable

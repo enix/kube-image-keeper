@@ -33,6 +33,10 @@ const (
 // states are the states a reference can be in, in the order they are exported.
 var states = []string{StateRunning, StateStandby, StateRetained}
 
+// stateUnknown labels the unavailable references kuik_images_checked counts with no state:
+// the surplus a restart holds.
+const stateUnknown = "unknown"
+
 // The values of the availability label of kuik_images_checked, named after the status fields.
 const (
 	availabilityAvailable   = "available"
@@ -93,13 +97,15 @@ func (c *Counts) update(state string, f func(*StateCounts)) {
 	c.States[state] = s
 }
 
-// Status is the status.images block of the population: the totals over every state.
+// Status is the status.images block of the population: the totals over every state, the
+// unknown references counted unavailable.
 func (c Counts) Status() kuikv1alpha1.ImageCounts {
 	running, standby, retained := c.States[StateRunning], c.States[StateStandby], c.States[StateRetained]
 	out := kuikv1alpha1.ImageCounts{
-		Running:  running.Tracked,
-		Standby:  standby.Tracked,
-		Retained: retained.Tracked,
+		Running:     running.Tracked,
+		Standby:     standby.Tracked,
+		Retained:    retained.Tracked,
+		Unavailable: c.Unknown,
 	}
 	for _, s := range []StateCounts{running, standby, retained} {
 		out.Tracked += s.Tracked
@@ -136,7 +142,8 @@ func New(registerer prometheus.Registerer) (*Exporter, error) {
 	}
 	checked, err := register(registerer, prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "kuik_images_checked",
-		Help: "References whose last check returned a verdict, by `availability` and by `state`, as on kuik_images_tracked",
+		Help: "References whose last check returned a verdict, by `availability` and by `state`, as on kuik_images_tracked. " +
+			"`state=\"unknown\"` counts the unavailable references a restart holds with no verdict yet",
 	}, []string{labelKind, labelName, labelReference, labelState, labelAvailability}))
 	if err != nil {
 		return nil, err
@@ -172,6 +179,7 @@ func (e *Exporter) SetCounts(kind, name, reference string, c Counts) {
 		e.checked.WithLabelValues(kind, name, reference, state, availabilityAvailable).Set(float64(s.Available))
 		e.checked.WithLabelValues(kind, name, reference, state, availabilityUnavailable).Set(float64(s.Unavailable))
 	}
+	e.checked.WithLabelValues(kind, name, reference, stateUnknown, availabilityUnavailable).Set(float64(c.Unknown))
 }
 
 // SetDrifted exports one kuik_image_drifted series per image of the resource (kind, name),

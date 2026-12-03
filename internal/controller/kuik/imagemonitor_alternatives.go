@@ -251,11 +251,9 @@ func (a *monitoredAlternative) state() string {
 	return imagemetrics.StateRetained
 }
 
-// status is the images.alternatives block of report: its counts, unavailable raised to what a
-// restart holds.
+// status is the images.alternatives block of report.
 func (report *alternativeReport) status() *kuikv1alpha1.ImageCounts {
 	status := report.counts.Status()
-	status.Unavailable = max(status.Unavailable, report.held)
 	return &status
 }
 
@@ -282,10 +280,9 @@ const eventAlternativeUnusable = "AlternativeUnusable"
 
 // alternativeReport is what the checks of the alternatives found.
 type alternativeReport struct {
-	// counts are the gauges of the alternatives population.
+	// counts are the gauges of the alternatives population, their Unknown what a restart holds
+	// beyond the verdicts.
 	counts imagemetrics.Counts
-	// held is the unavailable count a restart holds, 0 once every alternative has a verdict.
-	held int32
 	// entries are the unavailableAlternatives entries, one per failing alternative and origin.
 	entries []kuikv1alpha1.UnavailableAlternative
 	// failing are the same pairs, for their series.
@@ -435,7 +432,8 @@ func (report *alternativeReport) capped(pass *capped.Pass, memory *monitorMemory
 	if held, ok := memory.heldAlternatives(refs); ok {
 		counted := report.counts.Status()
 		unknown := max(int32(len(refs))-counted.Available-counted.Unavailable, 0)
-		report.held = max(counted.Unavailable, min(held.altUnavailable, counted.Unavailable+unknown))
+		// What it holds beyond the verdicts has no alternative, hence no state.
+		report.counts.Unknown = max(counted.Unavailable, min(held.altUnavailable, counted.Unavailable+unknown)) - counted.Unavailable
 		// Each alternative with no verdict yet stands for at least one entry the list left out.
 		pass.Hold(listUnavailableAlternatives, min(held.altTruncated, int32(len(report.entries)-len(listed))+unknown))
 	}

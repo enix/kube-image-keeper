@@ -64,7 +64,8 @@ func Counts(o Observed) (kuikv1alpha1.CopyCounts, imagemetrics.Counts) {
 // Images counts the references the mirror tracks by state, running, standby or retained, each
 // available when the last self-check found it at the destination or it was copied since, and
 // unavailable otherwise: the copy population of kuik_images_tracked and kuik_images_checked,
-// whose totals are status.images.copy.
+// whose totals are status.images.copy. A mirror holds nothing back after a restart: its Unknown
+// is always 0.
 func Images(o Observed) imagemetrics.Counts {
 	var c imagemetrics.Counts
 	images := toSet(o.Images)
