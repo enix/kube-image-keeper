@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -49,6 +50,33 @@ const (
 	digestA               = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	digestC               = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 )
+
+// The labels of kuik_images_checked beyond those of kuik_images_tracked, and their values.
+const (
+	labelAvailability       = "availability"
+	availabilityAvailable   = "available"
+	availabilityUnavailable = "unavailable"
+)
+
+// checkedCell is one kuik_images_checked series of a population: a state and an availability.
+type checkedCell struct{ state, availability string }
+
+// expectChecked expects the kuik_images_checked series of the population population names to
+// hold want, every combination of state and availability exported, at 0 when want omits it.
+func expectChecked(registry *prometheus.Registry, population map[string]string, want map[checkedCell]float64) {
+	GinkgoHelper()
+	cells := make([]checkedCell, 0, 6)
+	for _, state := range []string{imagemetrics.StateRunning, imagemetrics.StateStandby, imagemetrics.StateRetained} {
+		cells = append(cells, checkedCell{state, availabilityAvailable}, checkedCell{state, availabilityUnavailable})
+	}
+	for _, cell := range cells {
+		labels := maps.Clone(population)
+		labels[labelState], labels[labelAvailability] = cell.state, cell.availability
+		v, ok := gauge(registry, "kuik_images_checked", labels)
+		Expect(ok).To(BeTrue(), fmt.Sprint(cell))
+		Expect(v).To(Equal(want[cell]), fmt.Sprint(cell))
+	}
+}
 
 // newMonitor creates an ImageMonitor selecting the namespaces labelled with its own name, so
 // that the pods of other specs never count.
@@ -982,25 +1010,37 @@ var _ = Describe("ImageMonitor", func() {
 			Expect(recorder.events).To(BeEmpty())
 		})
 
-		It("exports kuik_images_checked from the verdicts of its checks", func() {
-			src := source("acme/app")
+		It("exports kuik_images_checked by the state of each origin, running, standby or retained, and the verdict of its last check, leaving out an origin not checked yet", func() {
+			// One ring per host, one image checked per ring and window: after one window, every
+			// host has one verdict, and the second image of runningHost stays unchecked.
+			runningHost, standbyHost, retainedHost := source("acme/app", "acme/next"), source(), source("acme/old")
 			newMonitor(name)
-			runningPod(selectedNamespace(), []container{
-				running("a", image(src, "acme/app")),
-				running("b", image(src, "acme/gone")),
+			ns := selectedNamespace()
+			runningPod(ns, []container{
+				running("a", image(runningHost, "acme/app")),
+				running("b", image(runningHost, "acme/next")),
 			})
+			runningPod(ns, []container{routedToGhcr(image(standbyHost, "acme/routed"))})
+			gone := runningPod(ns, []container{running(appContainer, image(retainedHost, "acme/old"))})
+			reconcileIt()
+			deletePod(gone)
 			reconcileIt()
 			window()
-			verdicts(1)
-			window()
-			verdicts(2)
-			for state, want := range map[string]float64{"available": 1, "unavailable": 1} {
-				v, ok := gauge(registry, "kuik_images_checked", map[string]string{
-					labelKind: kindImageMonitorLabel, labelName: name, labelReference: "origin", labelState: state,
-				})
+			verdicts(3)
+
+			origin := map[string]string{labelKind: kindImageMonitorLabel, labelName: name, labelReference: imagemetrics.ReferenceOrigin}
+			for state, want := range map[string]float64{imagemetrics.StateRunning: 2, imagemetrics.StateStandby: 1, imagemetrics.StateRetained: 1} {
+				labels := maps.Clone(origin)
+				labels[labelState] = state
+				v, ok := gauge(registry, "kuik_images_tracked", labels)
 				Expect(ok).To(BeTrue(), state)
 				Expect(v).To(Equal(want), state)
 			}
+			expectChecked(registry, origin, map[checkedCell]float64{
+				{imagemetrics.StateRunning, availabilityAvailable}:   1,
+				{imagemetrics.StateStandby, availabilityUnavailable}: 1,
+				{imagemetrics.StateRetained, availabilityAvailable}:  1,
+			})
 		})
 
 		It("exports kuik_registry_requests_total, counting its checks of a source registry", func() {
@@ -2719,25 +2759,34 @@ var _ = Describe("ImageMonitor", func() {
 			Expect(counts.Unavailable).To(Equal(int32(1)))
 		})
 
-		It("exports the alternatives population in kuik_images_tracked and kuik_images_checked", func() {
-			present, missing := fresh(), fresh()
-			src := served(registrytest.New(), present)
+		It("exports the alternatives population in kuik_images_tracked, and in kuik_images_checked by the state of each alternative, retained when only retained origins offer it, and the verdict of its last check", func() {
+			present, missing, kept := fresh(), fresh(), fresh()
+			src := served(registrytest.New(), present, kept)
 			newMonitor(name, monitoring)
 			alternativeTo(entries(on(src, present), on(src, missing)))
-			alternativeVerdicts(2)
-			series := func(metric, state string) float64 {
-				GinkgoHelper()
-				v, ok := gauge(registry, metric, map[string]string{
-					labelKind: kindImageMonitorLabel, labelName: name, labelReference: "alternatives", labelState: state,
-				})
-				Expect(ok).To(BeTrue(), metric+" "+state)
-				return v
+			// The pod of retired goes: kept, offered for retired alone, is retained.
+			repository := fresh()
+			retired := on(served(registrytest.New(), repository), repository)
+			offer(append(entries(retired), entries(on(src, kept))...))
+			pod := runningPod(selectedNamespace(), []container{running(appContainer, tagged(retired))})
+			reconcileIt()
+			deletePod(pod)
+			reconcileIt()
+			alternativeVerdicts(3)
+
+			population := map[string]string{labelKind: kindImageMonitorLabel, labelName: name, labelReference: imagemetrics.ReferenceAlternatives}
+			for state, want := range map[string]float64{imagemetrics.StateRunning: 0, imagemetrics.StateStandby: 2, imagemetrics.StateRetained: 1} {
+				labels := maps.Clone(population)
+				labels[labelState] = state
+				v, ok := gauge(registry, "kuik_images_tracked", labels)
+				Expect(ok).To(BeTrue(), state)
+				Expect(v).To(Equal(want), state)
 			}
-			Expect(series("kuik_images_tracked", "standby")).To(Equal(2.0))
-			Expect(series("kuik_images_tracked", "running")).To(BeZero())
-			Expect(series("kuik_images_tracked", "retained")).To(BeZero())
-			Expect(series("kuik_images_checked", "available")).To(Equal(1.0))
-			Expect(series("kuik_images_checked", "unavailable")).To(Equal(1.0))
+			expectChecked(registry, population, map[checkedCell]float64{
+				{imagemetrics.StateStandby, availabilityAvailable}:   1,
+				{imagemetrics.StateStandby, availabilityUnavailable}: 1,
+				{imagemetrics.StateRetained, availabilityAvailable}:  1,
+			})
 		})
 
 		It("checks an alternative with the auth of the entry that offered it", func() {

@@ -7,10 +7,22 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/prometheus/client_golang/prometheus"
+
+	kuikv1alpha1 "github.com/enix/kube-image-keeper/api/kuik/v1alpha1"
 )
 
 // app is an origin reference drifting in the specs below.
 const app = "quay.io/acme/app:prod"
+
+// tracked are the counts of a population tracking running, standby and retained references,
+// none of them checked yet.
+func tracked(running, standby, retained int32) Counts {
+	return Counts{States: map[string]StateCounts{
+		StateRunning:  {Tracked: running},
+		StateStandby:  {Tracked: standby},
+		StateRetained: {Tracked: retained},
+	}}
+}
 
 // series returns the series of metric on registry, keyed by their sorted labels.
 func series(registry *prometheus.Registry, metric string) map[string]float64 {
@@ -48,7 +60,7 @@ var _ = Describe("Exporter", func() {
 
 	Context("kuik_images_tracked and kuik_images_checked", func() {
 		It("exports the tracked references of a resource and population by running, standby and retained", func() {
-			exporter.SetCounts("ImageMirror", "prod", ReferenceCopy, Counts{Running: 5, Standby: 2, Retained: 1})
+			exporter.SetCounts("ImageMirror", "prod", ReferenceCopy, tracked(5, 2, 1))
 
 			Expect(series(registry, "kuik_images_tracked")).To(Equal(map[string]float64{
 				"kind=ImageMirror,name=prod,reference=copy,state=running":  5,
@@ -57,18 +69,39 @@ var _ = Describe("Exporter", func() {
 			}))
 		})
 
-		It("exports the checked references of a resource and population by available and unavailable", func() {
-			exporter.SetCounts("ImageMirror", "prod", ReferenceCopy, Counts{Available: 6, Unavailable: 2})
+		DescribeTable("exports the checked references of a resource and population by state and availability, every other combination at 0",
+			func(state, availability string) {
+				var cell StateCounts
+				if availability == "available" {
+					cell.Available = 7
+				} else {
+					cell.Unavailable = 7
+				}
 
-			Expect(series(registry, "kuik_images_checked")).To(Equal(map[string]float64{
-				"kind=ImageMirror,name=prod,reference=copy,state=available":   6,
-				"kind=ImageMirror,name=prod,reference=copy,state=unavailable": 2,
-			}))
-		})
+				exporter.SetCounts("ImageMirror", "prod", ReferenceCopy, Counts{States: map[string]StateCounts{state: cell}})
+
+				key := func(state, availability string) string {
+					return "availability=" + availability + ",kind=ImageMirror,name=prod,reference=copy,state=" + state
+				}
+				want := map[string]float64{}
+				for _, s := range []string{StateRunning, StateStandby, StateRetained} {
+					want[key(s, "available")] = 0
+					want[key(s, "unavailable")] = 0
+				}
+				want[key(state, availability)] = 7
+				Expect(series(registry, "kuik_images_checked")).To(Equal(want))
+			},
+			Entry("running and available", StateRunning, "available"),
+			Entry("running and unavailable", StateRunning, "unavailable"),
+			Entry("standby and available", StateStandby, "available"),
+			Entry("standby and unavailable", StateStandby, "unavailable"),
+			Entry("retained and available", StateRetained, "available"),
+			Entry("retained and unavailable", StateRetained, "unavailable"),
+		)
 
 		It("keeps the series of one population when another population of the same resource is set", func() {
-			exporter.SetCounts("ImageMonitor", "cluster", ReferenceOrigin, Counts{Running: 3})
-			exporter.SetCounts("ImageMonitor", "cluster", ReferenceAlternatives, Counts{Running: 1})
+			exporter.SetCounts("ImageMonitor", "cluster", ReferenceOrigin, tracked(3, 0, 0))
+			exporter.SetCounts("ImageMonitor", "cluster", ReferenceAlternatives, tracked(1, 0, 0))
 
 			Expect(series(registry, "kuik_images_tracked")).To(And(
 				HaveKeyWithValue("kind=ImageMonitor,name=cluster,reference=origin,state=running", 3.0),
@@ -101,8 +134,8 @@ var _ = Describe("Exporter", func() {
 		other, err := New(registry)
 		Expect(err).NotTo(HaveOccurred())
 
-		exporter.SetCounts("ImageMirror", "prod", ReferenceCopy, Counts{Running: 1})
-		other.SetCounts("ImageMonitor", "cluster", ReferenceOrigin, Counts{Running: 4})
+		exporter.SetCounts("ImageMirror", "prod", ReferenceCopy, tracked(1, 0, 0))
+		other.SetCounts("ImageMonitor", "cluster", ReferenceOrigin, tracked(4, 0, 0))
 
 		Expect(series(registry, "kuik_images_tracked")).To(And(
 			HaveKeyWithValue("kind=ImageMirror,name=prod,reference=copy,state=running", 1.0),
@@ -111,9 +144,11 @@ var _ = Describe("Exporter", func() {
 	})
 
 	It("removes every series of a forgotten resource", func() {
-		exporter.SetCounts("ImageMirror", "prod", ReferenceCopy, Counts{Running: 1, Available: 1})
+		exporter.SetCounts("ImageMirror", "prod", ReferenceCopy, Counts{States: map[string]StateCounts{
+			StateRunning: {Tracked: 1, Available: 1},
+		}})
 		exporter.SetDrifted("ImageMirror", "prod", []string{app})
-		exporter.SetCounts("ImageMirror", "staging", ReferenceCopy, Counts{Running: 2})
+		exporter.SetCounts("ImageMirror", "staging", ReferenceCopy, tracked(2, 0, 0))
 
 		exporter.Forget("ImageMirror", "prod")
 
@@ -125,10 +160,14 @@ var _ = Describe("Exporter", func() {
 
 	Context("a forgotten population", func() {
 		BeforeEach(func() {
-			exporter.SetCounts("ImageMonitor", "cluster", ReferenceOrigin, Counts{Running: 3, Available: 3})
-			exporter.SetCounts("ImageMonitor", "cluster", ReferenceAlternatives, Counts{Standby: 2, Unavailable: 1})
+			exporter.SetCounts("ImageMonitor", "cluster", ReferenceOrigin, Counts{States: map[string]StateCounts{
+				StateRunning: {Tracked: 3, Available: 3},
+			}})
+			exporter.SetCounts("ImageMonitor", "cluster", ReferenceAlternatives, Counts{States: map[string]StateCounts{
+				StateStandby: {Tracked: 2, Unavailable: 1},
+			}})
 			exporter.SetDrifted("ImageMonitor", "cluster", []string{app})
-			exporter.SetCounts("ImageMonitor", "other", ReferenceAlternatives, Counts{Standby: 1})
+			exporter.SetCounts("ImageMonitor", "other", ReferenceAlternatives, tracked(0, 1, 0))
 
 			exporter.ForgetReference("ImageMonitor", "cluster", ReferenceAlternatives)
 		})
@@ -144,8 +183,23 @@ var _ = Describe("Exporter", func() {
 				HaveKeyWithValue("kind=ImageMonitor,name=cluster,reference=origin,state=running", 3.0),
 				HaveKeyWithValue("kind=ImageMonitor,name=other,reference=alternatives,state=standby", 1.0),
 			))
-			Expect(series(registry, "kuik_images_checked")).To(HaveKeyWithValue("kind=ImageMonitor,name=cluster,reference=origin,state=available", 3.0))
+			Expect(series(registry, "kuik_images_checked")).To(HaveKeyWithValue(
+				"availability=available,kind=ImageMonitor,name=cluster,reference=origin,state=running", 3.0))
 			Expect(series(registry, "kuik_image_drifted")).To(HaveLen(1))
 		})
+	})
+})
+
+var _ = Describe("Counts", func() {
+	It("totals the tracked, available and unavailable references over every state", func() {
+		c := Counts{States: map[string]StateCounts{
+			StateRunning:  {Tracked: 4, Available: 2, Unavailable: 1},
+			StateStandby:  {Tracked: 3, Available: 1, Unavailable: 2},
+			StateRetained: {Tracked: 2, Unavailable: 1},
+		}}
+
+		Expect(c.Status()).To(Equal(kuikv1alpha1.ImageCounts{
+			Tracked: 9, Running: 4, Standby: 3, Retained: 2, Available: 3, Unavailable: 4,
+		}))
 	})
 })

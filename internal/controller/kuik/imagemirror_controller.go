@@ -415,7 +415,7 @@ func (r *ImageMirrorReconciler) reconcile(ctx context.Context, req ctrl.Request)
 	// The series carry every failing and drifted image, where the status keeps a sample.
 	failed, drifted := st.anomalies()
 	reasons, driftedRefs := counted(failed, drifted)
-	counts := plan.Counts(plan.Observed{
+	counts, _ := plan.Counts(plan.Observed{
 		ClusterID:   clusterID,
 		Path:        mirror.Path,
 		Live:        live,
