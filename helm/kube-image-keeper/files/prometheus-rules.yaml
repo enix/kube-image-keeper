@@ -98,6 +98,20 @@ groups:
             {{ $value }} origins of {{ $labels.kind }}/{{ $labels.name }} fail on
             {{ $labels.registry }}: suspect the host, its quota or the credentials.
             status.unavailableImages gives the reason of each one.
+      - alert: KuikOriginManifestNotFound
+        expr: >-
+          max without (instance, pod, endpoint, container, service, kind, name, state) (
+            kuik_image_origin_unavailable{reason="ManifestNotFound", state!="retained"}
+          ) == 1
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: An origin image is gone from its registry.
+          description: >-
+            {{ $labels.registry }} no longer serves {{ $labels.image }}: a pod that pulls it again
+            fails, unless kuik routes it to an alternative. Restore it upstream or move the
+            workloads to another tag. status.unavailableImages of the ImageMonitors lists it.
       - alert: KuikAlternativeUnauthorized
         expr: >-
           max without (instance, pod, endpoint, container, service, state) (
@@ -141,6 +155,20 @@ groups:
             The copy of {{ $labels.image }} by {{ $labels.kind }}/{{ $labels.name }} keeps failing
             on {{ $labels.registry }}: {{ $labels.reason }}. Check that registry and the credentials
             kuik holds for it.
+      - alert: KuikImageDrifted
+        expr: >-
+          max without (instance, pod, endpoint, container, service) (kuik_image_drifted) == 1
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          summary: An upstream tag moved away from its mirrored copy.
+          description: >-
+            The upstream digest of {{ $labels.image }} moved away from the copy of
+            {{ $labels.kind }}/{{ $labels.name }}: the destination still serves the digest copied
+            before. Under driftPolicy: Warn, decide whether the workloads follow the tag (Sync) or
+            stay on the copy (pin a digest); under Sync, the resync waits: a copy budget too short
+            for the queue of the host, or failing copies of the mirror.
       - alert: KuikMirrorRecopying
         expr: >-
           sum without (instance, pod, endpoint, container, service) (

@@ -346,8 +346,8 @@ rule file for `rule_files`, whose `groups` also fit the `spec` of a PrometheusRu
 
 `critical` means pods will not start, or an irreversible deletion.
 `warning` means an action is due, with no urgency.
-`info` is a debt that wakes nobody: no alert of the chart uses it by default, `customRules` can
-set it.
+`info` is a signal that wakes nobody: `KuikOriginManifestNotFound` reports a single origin gone
+upstream before `KuikManyOriginsUnavailable` warns, and `customRules` can set it on any alert.
 
 The `description` of each alert says what happened and what to do.
 
@@ -359,9 +359,11 @@ The `description` of each alert says what happened and what to do.
 | `KuikRewriteConceded` | `routing` | `warning` | |
 | `KuikRewriteStale` | `routing` | `warning` | |
 | `KuikManyOriginsUnavailable` | `availability` | `warning` | `manyOriginsUnavailable: 10` |
+| `KuikOriginManifestNotFound` | `availability` | `info` | |
 | `KuikAlternativeUnauthorized` | `availability` | `warning` | |
 | `KuikImageUnrecoverable` | `mirror` | `critical` | |
 | `KuikImageCopyFailing` | `mirror` | `warning` | |
+| `KuikImageDrifted` | `mirror` | `warning` | |
 | `KuikMirrorRecopying` | `mirror` | `warning` | |
 | `KuikMirrorSelfCheckStale` | `mirror` | `warning` | `mirrorSelfCheckStaleIntervals: 3` |
 | `KuikMirrorOrphanTagsGrowing` | `mirror` | `warning` | `orphanTagsGrowing: 50` |
