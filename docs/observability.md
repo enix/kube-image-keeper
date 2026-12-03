@@ -438,7 +438,8 @@ carrying a description of what it shows and what it cannot:
 The variables, in order: `datasource`, `cluster` (one cluster at a time; a single-cluster
 Prometheus without the label offers one empty value, which matches its series), `kind`,
 `name`, `registry`, `reason`, `state` (the state of the unavailable origins and alternatives,
-`running` and `standby` by default), a free `filters` on any label when `adhocFilters` is on, and a
+and of the origin verdict counts, `running`, `standby` and `unknown` by default), a free
+`filters` on any label when `adhocFilters` is on, and a
 hidden `job` that restricts the controller-runtime panels to the kuik targets.
 Every query carries the cluster matcher `cluster="$cluster"`, the resource-scoped ones `kind` and `name`, the
 registry-scoped ones `registry`. Graphs and stats aggregate with `without`, so a label a
