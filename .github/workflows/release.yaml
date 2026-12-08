@@ -2,6 +2,11 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      allow_newer_commit:
+        description: Release a stable from a commit newer than its last pre-release (text changes only)
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.workflow }}-${{ github.ref_name }}
@@ -77,11 +82,13 @@ jobs:
       # beta, and the stable is cut from the very commit of the last one (CONTRIBUTING.md,
       # "Releases"). A major is not gated. Checked once, before anything is built or pushed:
       # a check after the build would leave the image and the chart published on a refusal.
+      # allow_newer_commit needs the history, which semantic-release fetched in the dry-run.
       - name: Require the pre-release a stable release is cut from
         if: steps.dry-run.outputs.new_release_channel == ''
         env:
           NEXT_VERSION: ${{ steps.dry-run.outputs.new_release_version }}
-        run: .github/release-gate.sh "${NEXT_VERSION}" "${GITHUB_SHA}" "${GITHUB_REF_NAME}"
+          ALLOW_NEWER_COMMIT: ${{ inputs.allow_newer_commit }}
+        run: .github/release-gate.sh "${NEXT_VERSION}" "${GITHUB_SHA}" "${GITHUB_REF_NAME}" "${ALLOW_NEWER_COMMIT}"
 
       # Maintenance-line branches (X.Y.x-stable, X.Y.x-rc) are regular release
       # branches for semantic-release, so nothing caps their computed version

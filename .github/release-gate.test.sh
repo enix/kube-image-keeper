@@ -28,8 +28,8 @@ tag() {
   git -C "$repo" push -q origin "$1"
 }
 
-# check <expected exit code> <version> <head sha> <case> [ref]: the ref defaults to the one a
-# stable of that version is dispatched on.
+# check <expected exit code> <version> <head sha> <case> [ref] [allow newer]: the ref defaults to
+# the one a stable of that version is dispatched on.
 check() {
   ref=${5:-}
   if [ -z "$ref" ]; then
@@ -39,7 +39,7 @@ check() {
     esac
   fi
   set +e
-  out=$(cd "$repo" && sh "$script" "$2" "$3" "$ref" 2>&1)
+  out=$(cd "$repo" && sh "$script" "$2" "$3" "$ref" "${6:-false}" 2>&1)
   code=$?
   set -e
   if [ "$code" != "$1" ]; then
@@ -75,6 +75,14 @@ tag v3.0.3-rc.preview "$c"
 check 1 3.0.3 "$c" "a patch whose only rc tag is not numbered"
 check 1 3.0.1 "$c" "a patch dispatched on release" release
 check 1 3.0.1 "$c" "a patch dispatched on another line's stable branch" 3.1.x-stable
+
+# Allowing a newer commit lifts the same-commit rule only.
+d=$(commit "docs: d")
+check 1 3.0.1 "$d" "a patch on a commit after its last rc"
+check 0 3.0.1 "$d" "a patch on a commit after its last rc, allowed" "" true
+check 1 3.0.1 "$a" "a patch on a commit before its last rc, newer allowed" "" true
+check 1 3.0.2 "$d" "a patch with no rc, newer allowed" "" true
+check 1 3.0.1 "$d" "a patch dispatched on release, newer allowed" release true
 
 # A major and any pre-release are not gated.
 check 0 4.0.0 "$c" "a major"
