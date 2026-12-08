@@ -14,7 +14,11 @@
 <!-- A branch root has no relative form, so no-unpinned-repo-urls cannot be satisfied here. -->
 <!-- markdownlint-disable search-replace -->
 > [!IMPORTANT]
-> **kuik v3 is not ready for production yet: its custom resources are still `v1alpha1`.** As for an alpha API in Kubernetes, any release may change them: a field of `ImageAlternative`, `ImageMirror` or `ImageMonitor`, or what a status field counts, with the change listed under Breaking changes in its release notes. Once they reach beta, then stable, they follow the [Kubernetes deprecation policy](https://kubernetes.io/docs/reference/using-api/deprecation-policy/). A metric is deprecated before it is removed (see [Metrics](./docs/observability.md#metrics)). Use it for new installs. There is no migration path from v2 yet: keep your existing installs on v2, see [Upgrading from v2](./docs/installation.md#upgrading-from-v2). v2.3 is maintained on the [`2.3.x`](https://github.com/enix/kube-image-keeper/tree/2.3.x) branch: see its [releases](https://github.com/enix/kube-image-keeper/releases) and its documentation on [kuik.enix.io](https://kuik.enix.io/2.3/).
+> **kuik v3 is ready for production, but not battle-tested yet:** it has not run on many clusters so far, and its custom resources are still `v1alpha1`.
+>
+> - **API changes**: any release may change the custom resources (a field, or what a status field counts). Its release notes list the change under Breaking changes. Once the resources reach beta, then stable, they follow the [Kubernetes deprecation policy](https://kubernetes.io/docs/reference/using-api/deprecation-policy/). A metric is deprecated before it is removed (see [Metrics](./docs/observability.md#metrics)).
+> - **New installs**: use v3.
+> - **Existing v2 installs**: stay on v2, there is no migration path yet (see [Upgrading from v2](./docs/installation.md#upgrading-from-v2)). v2.3 is maintained on the [`2.3.x`](https://github.com/enix/kube-image-keeper/tree/2.3.x) branch: see its [releases](https://github.com/enix/kube-image-keeper/releases) and its [documentation](https://kuik.enix.io/2.3/).
 <!-- markdownlint-enable search-replace -->
 
 [release]: https://github.com/enix/kube-image-keeper/releases
