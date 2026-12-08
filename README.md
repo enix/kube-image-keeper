@@ -16,7 +16,7 @@
 > [!IMPORTANT]
 > **kuik v3 is ready for production, but not battle-tested yet:** it has not run on many clusters so far, and its custom resources are still `v1alpha1`.
 >
-> - **API changes**: any release may change the custom resources. Its release notes list the change under Breaking changes. Once the resources reach beta, then stable, they follow the [Kubernetes deprecation policy](https://kubernetes.io/docs/reference/using-api/deprecation-policy/).
+> - **API changes**: any release may change the custom resources. Once the resources reach beta, then stable, they follow the [Kubernetes deprecation policy](https://kubernetes.io/docs/reference/using-api/deprecation-policy/).
 > - **New installs**: use v3.
 > - **Existing v2 installs**: stay on v2, there is no migration path yet (see [Upgrading from v2](./docs/installation.md#upgrading-from-v2)). v2.3 is maintained on the [`2.3.x`](https://github.com/enix/kube-image-keeper/tree/2.3.x) branch: see its [releases](https://github.com/enix/kube-image-keeper/releases) and its [documentation](https://kuik.enix.io/2.3/).
 <!-- markdownlint-enable search-replace -->
