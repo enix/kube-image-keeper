@@ -1,10 +1,11 @@
 #!/bin/sh
-# release-gate.sh <version> <head sha> <ref>: refuses a stable release that did not run as a
-# pre-release first. A patch X.Y.Z (Z > 0) needs a release candidate X.Y.Z-rc.N and is cut from
-# its maintenance branch X.Y.x-stable, a minor X.Y.0 (Y > 0) needs a beta X.Y.0-beta.N, and the
+# release-gate.sh <version> <head sha> <ref> [allow newer]: refuses a stable release that did not
+# run as a pre-release first. A patch X.Y.Z (Z > 0) needs a release candidate X.Y.Z-rc.N and is cut
+# from its maintenance branch X.Y.x-stable, a minor X.Y.0 (Y > 0) needs a beta X.Y.0-beta.N, and the
 # stable must be cut from the very commit of the last one, so what ships is what ran on
 # clusters. A major and any pre-release are not gated. The tags are read from origin
-# (git ls-remote), so a shallow checkout is enough.
+# (git ls-remote), so a shallow checkout is enough. With "true" as [allow newer], the stable may
+# also be cut from a descendant of that commit: that check needs the history.
 # Exit 0: allowed. Exit 1: refused, with the reason. Exit 2: bad arguments, or the tags could
 # not be read.
 set -eu
@@ -12,6 +13,7 @@ set -eu
 version=${1:-}
 head=${2:-}
 ref=${3:-}
+allow_newer=${4:-false}
 if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
   echo "release-gate: expected a version X.Y.Z or X.Y.Z-<pre-release>, got '$version'" >&2
   exit 2
@@ -64,6 +66,10 @@ last=$(printf '%s\n' "$tags" | sort -V -k1,1 | tail -n 1)
 name=${last% *}
 sha=${last#* }
 if [ "$sha" != "$head" ]; then
+  if [ "$allow_newer" = true ] && git merge-base --is-ancestor "$sha" "$head"; then
+    echo "release-gate: $version is cut from $head, newer than $name ($sha), as asked"
+    exit 0
+  fi
   echo "::error::$version must be cut from the commit of $name ($sha), the last $pre, not from $head. Move the branch to $name and dispatch again, or release a new $pre." >&2
   exit 1
 fi
