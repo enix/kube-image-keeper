@@ -53,11 +53,7 @@ It relies on three core mechanisms:
 
 ## Status
 
-This branch holds **kuik v3**, a rewrite generally available since [3.0.0](https://github.com/enix/kube-image-keeper/releases/tag/v3.0.0):
-
-- [**v3.0 beta**](https://github.com/enix/kube-image-keeper/milestone/7), reached on 2026-10-27: every feature planned for 3.0 is in.
-- [**v3.0 GA**](https://github.com/enix/kube-image-keeper/milestone/5), reached on 2026-11-17 with [3.0.0](https://github.com/enix/kube-image-keeper/releases/tag/v3.0.0).
-- [**v3.1**](https://github.com/enix/kube-image-keeper/milestone/6), next.
+This branch holds **kuik v3**, a rewrite of kuik. Next: [v3.1](https://github.com/enix/kube-image-keeper/milestone/6).
 
 | Feature | Status |
 | ------- | ------ |
