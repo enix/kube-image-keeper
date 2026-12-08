@@ -97,11 +97,6 @@ of their process.
 Every series about a resource carries `kind` and `name`: aggregate on both, never on `name`
 alone, since an `ImageAlternative` and an `ImageMirror` may share a name.
 
-A series keeps its name, its existing labels and what it counts. A series that must change is
-deprecated in a release, which names its replacement, and removed 2 minor versions later: a
-series deprecated in 3.0.x is removed in 3.2. A release may add a label to a series: a query
-that aggregates `without` some labels then sees the new one.
-
 A call the webhook never answered (a timeout, a TLS error, no replica) is in none of these
 series: the API server admits the pod unchanged and is the only one to count it. Read its own
 metrics, under the name of the webhook:
