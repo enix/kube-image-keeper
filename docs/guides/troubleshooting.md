@@ -1,7 +1,7 @@
 ---
 description: Find why a pod was not rewritten, why a rewritten pod cannot pull, or why a resource reports a failure, and fix it.
 sidebar:
-  order: 1
+  order: 30
 ---
 
 # Troubleshooting

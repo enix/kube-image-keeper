@@ -106,15 +106,13 @@ export default defineConfig({
       },
       sidebar: [
         { label: 'Home', link: '/' },
+        // Pages written to be read first, the exhaustive reference last.
         {
-          label: 'Configuration',
+          label: 'Guides',
           items: [
-            'installation',
             'getting-started',
-            'crds',
-            'configuration',
-            'observability',
-            'known-limits',
+            'installation',
+            { autogenerate: { directory: 'guides' } },
           ],
         },
         {
@@ -126,8 +124,8 @@ export default defineConfig({
           items: [{ autogenerate: { directory: 'use-cases' } }],
         },
         {
-          label: 'Guides',
-          items: [{ autogenerate: { directory: 'guides' } }],
+          label: 'Reference',
+          items: ['crds', 'configuration', 'observability', 'known-limits'],
         },
       ],
     }),
