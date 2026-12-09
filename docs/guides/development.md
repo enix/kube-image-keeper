@@ -1,6 +1,6 @@
 ---
 sidebar:
-  order: 2
+  order: 40
 ---
 
 # Development

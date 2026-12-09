@@ -1,5 +1,7 @@
 ---
 description: Use a Harbor project as the destination of an ImageMirror, with the cleanup that fits whether kuik is its only writer or not.
+sidebar:
+  order: 20
 ---
 
 # Harbor as an ImageMirror destination
