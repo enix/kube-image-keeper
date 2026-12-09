@@ -22,6 +22,8 @@ This tutorial needs nothing else. For your own use cases, kuik relies on what yo
 
 ## 1. Install kuik
 
+This installs kuik with its defaults, for this tutorial. To install kuik on a real cluster, follow [Installation](./installation.md) instead.
+
 kuik's webhook gets its certificate from [cert-manager](https://cert-manager.io). Install it first, if your cluster does not run it yet. The command below takes the latest cert-manager, which may need a more recent Kubernetes than kuik does: on an older cluster, add `--version` with a release its [supported releases](https://cert-manager.io/docs/releases/) table lists for your Kubernetes version.
 
 ```bash
@@ -49,8 +51,6 @@ kubectl get pods -n kuik-system
 # kube-image-keeper-webhook-5f8c6b7d9-h8l2m         1/1     Running   0          40s
 # kube-image-keeper-webhook-5f8c6b7d9-t6b5n         1/1     Running   0          40s
 ```
-
-The full installation guide, upgrades included, is in [Installation](./installation.md).
 
 ## 2. See which images your cluster runs
 
