@@ -1,4 +1,5 @@
 ---
+description: Build and run kuik locally, on a Kind cluster or against a remote cluster, to work on its code.
 sidebar:
   order: 40
 ---
