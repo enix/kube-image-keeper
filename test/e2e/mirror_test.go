@@ -90,6 +90,9 @@ const (
 	// downMirror routes the pods of mirrorNamespace labelled downPodLabel to a destination that
 	// does not resolve
 	downMirror = "e2e-mirror-down"
+	// requiredMirror routes the pods of mirrorNamespace labelled downPodLabel, under
+	// rewritePolicy Required, to a destination that does not resolve
+	requiredMirror = "e2e-mirror-required"
 	// heldMirror routes the pods of mirrorNamespace to its copies on deletingRegistry, with
 	// cleanup, and is deleted while a pod runs one of them
 	heldMirror = "e2e-mirror-held"
@@ -291,13 +294,18 @@ spec:
 // podLabel restricts it to the pods carrying `<podLabel>: "true"`; empty, it applies to every pod
 // of the namespace.
 func alwaysMirrorManifest(name, path, secret, podLabel string, cleanup bool) string {
+	return routingMirrorManifest(name, "Always", path, secret, podLabel, cleanup)
+}
+
+// routingMirrorManifest is alwaysMirrorManifest under rewritePolicy policy.
+func routingMirrorManifest(name, policy, path, secret, podLabel string, cleanup bool) string {
 	return fmt.Sprintf(`
 apiVersion: kuik.enix.io/v1alpha1
 kind: ImageMirror
 metadata:
   name: %[1]s
 spec:
-  rewritePolicy: Always
+  rewritePolicy: %[7]s
   namespaceSelector:
     matchLabels:
       %[2]s: "true"
@@ -317,7 +325,7 @@ spec:
         secretRef:
           name: %[4]s
         injectPullSecret: false
-`, name, mirrorLabel, path, secret, trueLabel(podLabel), cleanup)
+`, name, mirrorLabel, path, secret, trueLabel(podLabel), cleanup, policy)
 }
 
 var _ = Describe("Image mirroring", Ordered, func() {
@@ -387,8 +395,8 @@ var _ = Describe("Image mirroring", Ordered, func() {
 		// refusedMirror is gone unless its spec failed, and its destination never lets it go.
 		// The routing specs and the seeding of the plain HTTP origin delete their mirrors
 		// themselves, unless they failed.
-		mirrors := []string{copyMirror, httpMirror, refusedMirror, digestMirror, routedMirror, downMirror, heldMirror,
-			seedMirror, pacedMirror}
+		mirrors := []string{copyMirror, httpMirror, refusedMirror, digestMirror, routedMirror, downMirror, requiredMirror,
+			heldMirror, seedMirror, pacedMirror}
 		deletion := append([]string{"delete", "imagemirrors"}, mirrors...)
 		_, _ = kubectl(append(deletion, "--ignore-not-found", "--wait=false")...)
 		_, _ = kubectl("wait", "--for=delete", "imagemirror/"+copyMirror, "imagemirror/"+httpMirror,
@@ -558,6 +566,38 @@ var _ = Describe("Image mirroring", Ordered, func() {
 			Expect(kubectl("get", "pod", "down", "-n", mirrorNamespace,
 				"-o", "jsonpath={.spec.containers[0].image}")).To(Equal(mirroredImage))
 			Expect(kuikAnnotationsIn(mirrorNamespace, "down")).To(BeEmpty())
+		})
+
+		// After the spec above, with the same destination that does not resolve: under Required the
+		// webhook never falls back to the origin, which answers, and places the mirror candidate.
+		It("rewrites a new pod to the mirror candidate of a Required ImageMirror while its destination does not answer, "+
+			"recording policy Required", func() {
+			required := routingMirrorManifest(requiredMirror, "Required", "kuik-e2e-mirror-required.invalid/routed/",
+				deletingRegistry.secret, downPodLabel, false)
+			Expect(kubectlStdin(required, "apply", "-f", "-")).Error().NotTo(HaveOccurred())
+			DeferCleanup(kubectl, "delete", "imagemirror", requiredMirror, "--ignore-not-found")
+
+			candidate := "kuik-e2e-mirror-required.invalid/routed/registry.k8s.io/pause:" + pauseTag + "_" + clusterID +
+				"@" + pauseDigest
+			By("waiting until every webhook replica rewrites the pod to the mirror candidate")
+			// The first probe of a cold host can exceed the webhook timeout, as in the spec above.
+			Eventually(mirrorReplicaPatches).WithTimeout(30 * time.Second).WithArguments(mirroredImage).
+				Should(everyReplica(ContainSubstring(candidate)))
+
+			Expect(kubectlStdin(labelledMirrorPodManifest("required", mirroredImage, downPodLabel), "create", "-f", "-")).
+				Error().NotTo(HaveOccurred())
+			// Deleted before the mirror, which a pod running its candidate would hold. No node can
+			// pull it: the pod stays Pending in ImagePullBackOff, as it would until the copy lands.
+			DeferCleanup(kubectl, "delete", "pod", "required", "-n", mirrorNamespace, "--ignore-not-found")
+
+			Expect(kubectl("get", "pod", "required", "-n", mirrorNamespace,
+				"-o", "jsonpath={.spec.containers[0].image}")).To(Equal(candidate))
+			annotations, err := kuikAnnotationsIn(mirrorNamespace, "required")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(annotations).To(HaveKeyWithValue("kuik.enix.io/rewrites",
+				MatchJSON(fmt.Sprintf(`{"pause":{"by":"ImageMirror/%s","origin":%q,"rewrittenTo":%q,"policy":"Required"}}`,
+					requiredMirror, mirroredImage, candidate))))
+			Expect(annotations).NotTo(HaveKey("kuik.enix.io/no-alternatives"))
 		})
 
 		It("holds a deleted ImageMirror while a live pod runs one of its copies, then deletes its tags once the pod is gone",
