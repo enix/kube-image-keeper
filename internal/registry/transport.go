@@ -2,6 +2,7 @@ package registry
 
 import (
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,9 +65,32 @@ func (t *countedTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 	resp, err := t.next.RoundTrip(req)
 	if sent(err) && reaches(req, t.host) {
-		HTTPRequestsTotal.WithLabelValues(t.registry, t.operation, codeLabel(resp, err)).Inc()
+		HTTPRequestsTotal.WithLabelValues(t.registry, t.operation, requestLabel(req), codeLabel(resp, err)).Inc()
 	}
 	return resp, err
+}
+
+// The repository is greedy: one of its own segments may be named manifests or blobs.
+var (
+	manifestPath = regexp.MustCompile(`^/v2/.+/manifests/[^/]+$`)
+	blobPath     = regexp.MustCompile(`^/v2/.+/blobs/[^/]+$`)
+)
+
+// requestLabel names the step of the registry protocol a request belongs to, from its method
+// and URL alone.
+func requestLabel(req *http.Request) string {
+	switch path := req.URL.Path; {
+	case path == "/v2/":
+		return "ping"
+	case manifestPath.MatchString(path):
+		return "manifest"
+	case blobPath.MatchString(path):
+		return "blob"
+	case req.Method == http.MethodPost || req.URL.Query().Has("service"):
+		return "token"
+	default:
+		return "other"
+	}
 }
 
 // codeLabel groups the status of a response by its class, 429 kept apart as the rate-limit

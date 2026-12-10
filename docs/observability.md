@@ -269,7 +269,7 @@ The reconciler and the webhook export these counters, each for the requests it s
 
 | Metric | Type | Value |
 | ------ | ---- | ----- |
-| `kuik_registry_http_requests_total{registry, operation, code}` | counter | HTTP requests kuik sent to the host of a source registry, by `operation` (`Check`, or `Copy`: the source check that opens a copy and the reads of the copy) and `code`: `2xx`, `3xx`, `4xx`, `5xx`, `429` apart from `4xx`, or `error` when no response came back (connection refused, timeout, TLS failure). Every request to that host counts: the ping, each manifest and blob read, each retry, and the token requests when the token service is on that host. A request to another host is not counted: a blob redirected to a CDN, a token service elsewhere such as `auth.docker.io`. Neither is a request never sent: one still waiting for the [`requestInterval`](./concepts/pacing.md#spacing-the-requests) when its timeout ends, or refused for want of a usable CA. A source reached over plain HTTP also counts the HTTPS ping go-containerregistry tries first, as `error`. A mirror destination is not counted |
+| `kuik_registry_http_requests_total{registry, operation, request, code}` | counter | HTTP requests kuik sent to the host of a source registry, by `operation` (`Check`, or `Copy`: the source check that opens a copy and the reads of the copy), `request` (`ping`, `manifest`, `blob` or `token`: the step the request belongs to, read from its method and URL, where a `token` request is a `POST` or has a `service` query parameter; or `other`, expected near zero unless the host redirects its blobs to a path of its own) and `code`: `2xx`, `3xx`, `4xx`, `5xx`, `429` apart from `4xx`, or `error` when no response came back (connection refused, timeout, TLS failure). Every request to that host counts: the ping, each manifest and blob read, each retry, and the token requests when the token service is on that host. A request to another host is not counted: a blob redirected to a CDN, a token service elsewhere such as `auth.docker.io`. Neither is a request never sent: one still waiting for the [`requestInterval`](./concepts/pacing.md#spacing-the-requests) when its timeout ends, or refused for want of a usable CA. A source reached over plain HTTP also counts the HTTPS ping go-containerregistry tries first, as `error`. A mirror destination is not counted |
 | `kuik_registry_requests_total{registry, operation, result}` | counter | Deprecated: use `kuik_registry_http_requests_total` instead and stop relying on this series, which will be removed in a later minor release. Requests kuik sent to a source registry, by `operation` (`Check`, `Copy`) and outcome: `Ok`, `ManifestNotFound`, `Unauthorized`, `QuotaExceeded`, `Unreachable`. Each credential tried counts its own request. Under `Copy`: the source check that opens a copy, the read of the source manifest, and the blob read that ends a failed copy; the blobs read successfully are not counted. A mirror destination is not counted |
 
 A rising `code="429"` on one `registry` says that host rate-limits kuik; `operation` says
@@ -278,6 +278,16 @@ whether the checks or the copies are refused. A quota exhausted on a `200` (a
 and as `reason="QuotaExceeded"` on `kuik_image_origin_unavailable` or `kuik_image_copy_failed`, which `KuikRegistryQuotaExceeded` reads too. A host that rations requests per second, refusing
 copies after their first few requests, calls for a
 [`requestInterval`](./concepts/pacing.md#spacing-the-requests).
+
+`request` says at which step a registry fails. A `4xx` on `ping` is usually the 401 that starts
+an authentication, but a ping refused with a 403 or a 404 counts there too. A `4xx` on `token` is
+usually a refused credential, or a refused anonymous read. A token service on another host, such
+as `auth.docker.io`, is not counted: a read it refuses leaves only the `ping`, so a host with
+`4xx` on `ping` and no `manifest` request is failing. A `4xx` on `manifest` does not prove an
+image is missing: kuik tries each credential in turn, and one may be refused where the next is
+accepted. `kuik_image_origin_unavailable`, `kuik_image_alternative_unavailable` and
+`kuik_image_copy_failed` give the verdict on each image an `ImageMonitor` checks or an
+`ImageMirror` copies. `sum without (request)` gives the total of every step.
 
 ### Pull secrets
 
