@@ -272,6 +272,9 @@ type monitorChecker struct {
 	name string
 }
 
+// Identity names no credentials yet.
+func (c monitorChecker) Identity(string) string { return "" }
+
 // Check reads ref from its registry with the credentials of docs/v3/spec.md, "No auth at
 // all": an origin has no entry auth, so the pull secrets of every pod declaring it, the most
 // specific fallbackAuth entry, then anonymous when none applies. A fallbackAuth Secret that

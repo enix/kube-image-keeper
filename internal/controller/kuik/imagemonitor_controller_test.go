@@ -2858,6 +2858,67 @@ var _ = Describe("ImageMonitor", func() {
 			Expect(alternativesOf().Available).To(Equal(int32(1)))
 		})
 
+		// otherMonitor creates a second monitor, running image in a pod of a namespace it alone
+		// selects, and returns its name and a reconcile of it.
+		otherMonitor := func(image string, mutate ...func(*kuikv1alpha1.ImageMonitor)) (string, func()) {
+			GinkgoHelper()
+			other := unique("imon")
+			newMonitor(other, mutate...)
+			ns := unique("ns")
+			createNamespace(ns, map[string]string{testLabel: other})
+			runningPod(ns, []container{running(appContainer, image)})
+			return other, func() {
+				GinkgoHelper()
+				_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: types.NamespacedName{Name: other}})
+				Expect(err).NotTo(HaveOccurred())
+			}
+		}
+
+		// selecting makes an ImageAlternative apply to the namespaces of monitors.
+		selecting := func(monitors ...string) func(*kuikv1alpha1.ImageAlternative) {
+			return func(ia *kuikv1alpha1.ImageAlternative) {
+				ia.Spec.NamespaceSelector = &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{
+					{Key: testLabel, Operator: metav1.LabelSelectorOpIn, Values: monitors},
+				}}
+			}
+		}
+
+		It("checks an alternative with the auth of its entry after another monitor was refused the same image anonymously", func() {
+			private := fresh()
+			src := served(registrytest.New(registrytest.WithBasicAuth(registryUser, password)), private)
+			newMonitor(name)
+			runningPod(selectedNamespace(), []container{running(appContainer, tagged(on(src, private)))})
+			reconcileIt()
+			repository := fresh()
+			origin := on(served(registrytest.New(), repository), repository)
+			other, reconcileOther := otherMonitor(tagged(origin), monitoring)
+			list := entries(origin, on(src, private))
+			list[1].Auth = &kuikv1alpha1.Auth{SecretRef: &kuikv1alpha1.SecretReference{
+				Name: createCredentials(src.Host(), registryUser, password),
+			}}
+			offer(list, selecting(other))
+			reconcileOther()
+
+			// The first window of the host is the anonymous monitor's, the second the other's.
+			window()
+			Eventually(func() int32 {
+				reconcileIt()
+				return originOf(name).Unavailable
+			}).Should(Equal(int32(1)))
+			window()
+			counts := func() kuikv1alpha1.ImageCounts {
+				reconcileOther()
+				if a := monitorStatusOf(other).Images.Alternatives; a != nil {
+					return *a
+				}
+				return kuikv1alpha1.ImageCounts{}
+			}
+			Eventually(func() int32 { c := counts(); return c.Available + c.Unavailable }).Should(Equal(int32(1)))
+			Expect(counts().Available).To(Equal(int32(1)))
+			Expect(monitorStatusOf(other).UnavailableAlternatives).To(BeEmpty())
+			Expect(recorder.withReason("AlternativeUnusable")).To(BeEmpty())
+		})
+
 		It("checks an alternative whose entry declares no auth with the pull secrets of its origin's pods, then fallbackAuth, then anonymously", func() {
 			// recorded answers any credential and records the password of each manifest HEAD;
 			// covered requires the credential of its fallbackAuth entry; open answers anyone.

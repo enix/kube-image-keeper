@@ -40,6 +40,9 @@ type Checker interface {
 	// Check reads ref from its registry. ctx carries the check timeout of the host. An empty
 	// Response, neither a result nor an error, is no verdict: the cache never keeps it.
 	Check(ctx context.Context, ref string) Response
+	// Identity names what Check would send for ref: its transport and its credentials, without
+	// reading any of them.
+	Identity(ref string) string
 	// Checked receives the response of ref, obtained by Check or reused from the verdict
 	// cache.
 	Checked(ref string, r Response)

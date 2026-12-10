@@ -84,6 +84,9 @@ type driftChecker struct {
 	name string
 }
 
+// Identity names no credentials yet.
+func (c driftChecker) Identity(string) string { return "" }
+
 // Check reads the upstream tag ref with the credentials a node would pull it with.
 func (c driftChecker) Check(ctx context.Context, ref string) pacing.Response {
 	st := c.r.state(c.name)
