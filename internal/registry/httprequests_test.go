@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/go-containerregistry/pkg/authn"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	testingclock "k8s.io/utils/clock/testing"
@@ -24,6 +25,13 @@ const (
 	code2xx = "2xx"
 	code4xx = "4xx"
 )
+
+// ping4xx is the key httpCountedByRequest gives a ping answered 4xx.
+const ping4xx = "ping 4xx"
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 var _ = Describe("kuik_registry_http_requests_total", func() {
 	var (
@@ -42,9 +50,9 @@ var _ = Describe("kuik_registry_http_requests_total", func() {
 
 	// serve starts an HTTPS registry under dnsName holding app:v1, trusted by the client, and
 	// returns it with its host. Over HTTPS, go-containerregistry sends no plain-HTTP ping.
-	serve := func(dnsName string) (*registrytest.Registry, string) {
+	serve := func(dnsName string, opts ...registrytest.Option) (*registrytest.Registry, string) {
 		GinkgoHelper()
-		reg := newRegistry(registrytest.WithTLS(ca.Certificate(dnsName)))
+		reg := newRegistry(append(opts, registrytest.WithTLS(ca.Certificate(dnsName)))...)
 		reg.Push("app:v1", registrytest.Image())
 		reg.Reset()
 		host := dnsName + ":" + reg.Port()
@@ -63,6 +71,36 @@ var _ = Describe("kuik_registry_http_requests_total", func() {
 		_, err := client.Copy(ctx, Endpoint{Reference: host + "/app:v1"}, dst, []string{copyTag})
 		Expect(err).NotTo(HaveOccurred())
 	}
+
+	DescribeTable("names the step a source request belongs to",
+		func(method, target, want string) {
+			const host = "registry-a.test"
+			transport := &countedTransport{host: host, registry: host, operation: operationCheck,
+				next: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+					return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+				})}
+			req, err := http.NewRequestWithContext(ctx, method, "https://"+host+target, nil)
+			Expect(err).NotTo(HaveOccurred())
+
+			_, err = transport.RoundTrip(req)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(httpCountedByRequest(host, operationCheck)).To(Equal(map[string]float64{want + " " + code2xx: 1}))
+		},
+		Entry("ping on the API root", http.MethodGet, "/v2/", "ping"),
+		Entry("manifest on a tag", http.MethodHead, "/v2/team/app/manifests/v1", "manifest"),
+		Entry("manifest on a digest", http.MethodGet, "/v2/app/manifests/sha256:0123", "manifest"),
+		Entry("manifest in a repository named like a blob path", http.MethodHead, "/v2/team/blobs/manifests/v1", "manifest"),
+		Entry("manifest even with the query parameter of a token request", http.MethodHead, "/v2/app/manifests/v1?service=registry", "manifest"),
+		Entry("blob on a digest", http.MethodGet, "/v2/team/app/blobs/sha256:0123", "blob"),
+		Entry("blob in a repository named like a manifest path", http.MethodGet, "/v2/team/manifests/blobs/sha256:0123", "blob"),
+		Entry("token on a POST", http.MethodPost, "/token", "token"),
+		Entry("token on a service query parameter", http.MethodGet, "/token?scope=repository:app:pull&service=registry", "token"),
+		Entry("token under the API root", http.MethodGet, "/v2/auth?service=registry", "token"),
+		Entry("other on a path outside the API", http.MethodGet, "/storage/sha256:0123", "other"),
+		Entry("other on the API root without its trailing slash", http.MethodGet, "/v2", "other"),
+		Entry("other on a manifest path that names no repository", http.MethodGet, "/v2/manifests/v1", "other"),
+	)
 
 	DescribeTable("counts the answer of a source request under its status group",
 		func(interceptor registrytest.Interceptor, want map[string]float64) {
@@ -115,6 +153,17 @@ var _ = Describe("kuik_registry_http_requests_total", func() {
 			Expect(httpCounted(host, "Copy")).To(Equal(map[string]float64{code2xx: sent(src)}))
 		})
 
+		It("tells the pings, the manifest reads and the blob reads apart", func() {
+			src, host := serve("registry-a.test")
+
+			copyFrom(host, endpoint(newRegistry(), "mirror/app"))
+
+			manifests := float64(len(src.Requests("", "/manifests/")))
+			blobs := float64(len(src.Requests("", "/blobs/")))
+			Expect(httpCountedByRequest(host, "Copy")).To(Equal(map[string]float64{
+				"ping 2xx": sent(src) - manifests - blobs, "manifest 2xx": manifests, "blob 2xx": blobs}))
+		})
+
 		It("counts the redirect of a blob to another host, not the request to that host", func() {
 			src, host := serve("registry-a.test")
 			cdn, cdnHost := serve("cdn.test")
@@ -139,6 +188,28 @@ var _ = Describe("kuik_registry_http_requests_total", func() {
 			Expect(cdn.Requests(http.MethodGet, "/blobs/")).To(HaveLen(int(redirected)))
 			Expect(httpCounted(host, "Copy")).To(Equal(map[string]float64{code2xx: sent(src) - redirected, "3xx": redirected}))
 			Expect(httpCountedFor(cdnHost)).To(BeZero())
+		})
+
+		It("names a blob redirected to a storage path of the source host a blob, and the request to that path other", func() {
+			src, host := serve("registry-a.test")
+			src.Intercept(func(w http.ResponseWriter, r *http.Request) bool {
+				if blob, stored := strings.CutPrefix(r.URL.Path, "/storage"); stored {
+					r.URL.Path = blob
+					return false
+				}
+				if r.Method != http.MethodGet || !strings.Contains(r.URL.Path, "/blobs/") {
+					return false
+				}
+				http.Redirect(w, r, "/storage"+r.URL.Path, http.StatusTemporaryRedirect)
+				return true
+			})
+
+			copyFrom(host, endpoint(newRegistry(), "mirror/app"))
+
+			counted := httpCountedByRequest(host, "Copy")
+			Expect(counted).To(HaveKeyWithValue("blob 3xx", BeNumerically(">", 0)))
+			Expect(counted).To(HaveKeyWithValue("other 2xx", counted["blob 3xx"]))
+			Expect(counted).NotTo(HaveKey("blob 2xx"))
 		})
 
 		It("counts nothing for the mirror destination", func() {
@@ -168,6 +239,46 @@ var _ = Describe("kuik_registry_http_requests_total", func() {
 			Expect(httpCounted(host, "Check")).To(Equal(map[string]float64{code4xx: 1, code2xx: 2}))
 		})
 
+		It("tells the 404 of a manifest from the 401 that starts the handshake", func() {
+			reg, host := serve("registry-a.test")
+			reg.Intercept(bearerChallenge(host))
+
+			_, err := client.Check(ctx, Endpoint{Reference: host + "/app:missing"})
+			Expect(checkReason(err)).To(Equal(kuikv1alpha1.CheckManifestNotFound))
+
+			Expect(httpCountedByRequest(host, "Check")).To(Equal(map[string]float64{
+				ping4xx: 1, "token 2xx": 1, "manifest 4xx": 1}))
+		})
+
+		It("names a token refused by the source host apart from the ping that asked for it", func() {
+			reg, host := serve("registry-a.test")
+			reg.Intercept(func(w http.ResponseWriter, r *http.Request) bool {
+				if r.URL.Path == tokenPath {
+					w.WriteHeader(http.StatusUnauthorized)
+					return true
+				}
+				return bearerChallenge(host)(w, r)
+			})
+
+			_, err := client.Check(ctx, Endpoint{Reference: host + "/app:v1"})
+			Expect(checkReason(err)).To(Equal(kuikv1alpha1.CheckUnauthorized))
+
+			Expect(httpCountedByRequest(host, "Check")).To(Equal(map[string]float64{ping4xx: 1, "token 4xx": 1}))
+		})
+
+		It("leaves only the ping of a token refused by another host", func() {
+			auth, authHost := serve("auth.test")
+			auth.Intercept(registrytest.Status("", tokenPath, http.StatusUnauthorized, nil))
+			reg, host := serve("registry-a.test")
+			reg.Intercept(bearerChallenge(authHost))
+
+			_, err := client.Check(ctx, Endpoint{Reference: host + "/app:v1"})
+			Expect(checkReason(err)).To(Equal(kuikv1alpha1.CheckUnauthorized))
+
+			Expect(auth.Requests("", tokenPath)).NotTo(BeEmpty())
+			Expect(httpCountedByRequest(host, "Check")).To(Equal(map[string]float64{ping4xx: 1}))
+		})
+
 		It("does not count a token request to another host", func() {
 			var tokens atomic.Int64
 			service := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -190,6 +301,17 @@ var _ = Describe("kuik_registry_http_requests_total", func() {
 			Expect(httpCounted(host, "Check")).To(Equal(map[string]float64{code4xx: 1, code2xx: 1}))
 			Expect(httpCountedFor(authHost)).To(BeZero())
 		})
+	})
+
+	It("names a refused basic credential a manifest 4xx, and the one accepted next a manifest 2xx", func() {
+		_, host := serve("registry-a.test", registrytest.WithBasicAuth(user, password))
+
+		_, err := client.Check(ctx, Endpoint{Reference: host + "/app:v1",
+			Auth: []authn.Authenticator{badCredential(), goodCredential()}})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(httpCountedByRequest(host, "Check")).To(Equal(map[string]float64{
+			ping4xx: 2, "manifest 4xx": 1, "manifest 2xx": 1}))
 	})
 
 	It("counts each try of a retried request", func() {
