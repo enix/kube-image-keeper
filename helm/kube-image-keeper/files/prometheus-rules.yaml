@@ -320,7 +320,7 @@ groups:
       - alert: KuikRegistryQuotaExceeded
         expr: >-
           (
-            sum without (instance, pod, endpoint, container, service, job, code) (
+            sum without (instance, pod, endpoint, container, service, job, request, code) (
               rate(kuik_registry_http_requests_total{code="429"}[15m])
             ) > 0
           )
