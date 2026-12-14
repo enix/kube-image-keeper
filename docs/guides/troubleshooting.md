@@ -98,7 +98,7 @@ kubectl get imagemirror <name> -o jsonpath='{.status.failedImageCopies}'
 | Reason | Cause | Fix |
 | ------ | ----- | --- |
 | `SourceNotFound` | No source holds the image any more: the origin and every alternative answered not found | Rebuild or push the image. Pods still running it do so from a node cache |
-| `PushRejected` | The destination refused the manifest: size, media type, or a policy such as nested paths or immutable tags | Read the registry's logs. The destination must accept nested repository paths, see [Destination requirements](../crds.md#destination-requirements) |
+| `PushRejected` | The destination refused the manifest: size, media type, a project quota, a policy such as nested paths or immutable tags, or a credential without write permission | Read the registry's logs and check that the `manage` credential may push. The destination must accept nested repository paths, see [Destination requirements](../crds.md#destination-requirements) |
 | `Unauthorized` | A registry refused the credential, on either side | On the destination, the `manage` credential needs read and write. On the source, kuik reads with the pods' pull secrets, then [`fallbackAuth`](../configuration.md#fallbackauth) |
 | `QuotaExceeded` | A registry rate-limited the copy | kuik tries again later, waiting longer after each failure. Raise the host's `copy.interval` if it lasts, see [Registry pacing](../concepts/pacing.md) |
 | `SourceUnreachable` / `DestinationUnreachable` | That side did not answer: DNS, connection, TLS or timeout, or answered with a server error (5xx) | Check the network from kuik's namespace, and [Registry TLS](../configuration.md#registry-tls) |

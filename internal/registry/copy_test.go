@@ -29,6 +29,20 @@ func twoCredentials() []authn.Authenticator {
 	return []authn.Authenticator{&authn.Basic{Username: "one"}, &authn.Basic{Username: "two"}}
 }
 
+// registryError answers the matching requests with a 403 carrying code as its registry
+// error code, the body a registry answers a refused request with.
+func registryError(method, pathPart, code string) registrytest.Interceptor {
+	return func(w http.ResponseWriter, r *http.Request) bool {
+		if (method != "" && r.Method != method) || !strings.Contains(r.URL.Path, pathPart) {
+			return false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"errors":[{"code":"` + code + `","message":"refused"}]}`))
+		return true
+	}
+}
+
 var _ = Describe("Copy", func() {
 	var (
 		client   *Client
@@ -183,6 +197,25 @@ var _ = Describe("Copy", func() {
 			dst.Intercept(registrytest.Status(http.MethodPut, "/manifests/", http.StatusNotImplemented, nil))
 			return endpoint(src, "app:v1"), endpoint(dst, "mirror/app")
 		}, kuikv1alpha1.CopyDestinationUnreachable),
+		Entry("is PushRejected when the destination refuses a manifest write with DENIED", func() (Endpoint, Endpoint) {
+			src.Push("app:v1", registrytest.Image())
+			dst.Intercept(registryError(http.MethodPut, "/manifests/", "DENIED"))
+			return endpoint(src, "app:v1"), endpoint(dst, "mirror/app")
+		}, kuikv1alpha1.CopyPushRejected),
+		Entry("is PushRejected when the destination refuses a blob upload with DENIED", func() (Endpoint, Endpoint) {
+			src.Push("app:v1", registrytest.Image())
+			dst.Intercept(registryError(http.MethodPut, "/blobs/uploads/", "DENIED"))
+			return endpoint(src, "app:v1"), endpoint(dst, "mirror/app")
+		}, kuikv1alpha1.CopyPushRejected),
+		Entry("is Unauthorized when the destination refuses a write with UNAUTHORIZED", func() (Endpoint, Endpoint) {
+			src.Push("app:v1", registrytest.Image())
+			dst.Intercept(registryError(http.MethodPut, "/manifests/", "UNAUTHORIZED"))
+			return endpoint(src, "app:v1"), endpoint(dst, "mirror/app")
+		}, kuikv1alpha1.CopyUnauthorized),
+		Entry("is Unauthorized when the source refuses a read with DENIED", func() (Endpoint, Endpoint) {
+			src.Intercept(registryError("", "/manifests/", "DENIED"))
+			return endpoint(src, "app:v1"), endpoint(dst, "mirror/app")
+		}, kuikv1alpha1.CopyUnauthorized),
 	)
 
 	DescribeTable("failed side",
