@@ -236,9 +236,12 @@ type CopyFailureReason string
 const (
 	// CopySourceNotFound is a 404 on the manifest at every source.
 	CopySourceNotFound CopyFailureReason = "SourceNotFound"
-	// CopyPushRejected means the destination refused that manifest: size, media type, policy.
+	// CopyPushRejected means the destination refused that write: size, media type,
+	// or a 403 carrying the DENIED registry error code, such as a quota, a policy,
+	// or a credential without write permission.
 	CopyPushRejected CopyFailureReason = "PushRejected"
-	// CopyUnauthorized is a 401 or 403 on that request.
+	// CopyUnauthorized is a 401 or 403 on that request, except a destination 403
+	// carrying the DENIED registry error code, which is CopyPushRejected.
 	CopyUnauthorized CopyFailureReason = "Unauthorized"
 	// CopyQuotaExceeded is a 429 on that request.
 	CopyQuotaExceeded CopyFailureReason = "QuotaExceeded"
