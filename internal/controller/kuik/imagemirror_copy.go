@@ -3,6 +3,7 @@ package kuik
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -371,11 +372,12 @@ type driftEntry struct {
 type copySource struct {
 	origin     imagepath.Reference
 	candidates []routing.Candidate
-	// pod declares the reference: its pull secrets are part of each alternative's credentials.
-	pod *corev1.Pod
-	// originPod declares the reference too: its pull secrets are part of the origin's
+	// alternativePods is, for each alternative, one pod declaring the reference per
+	// ImageAlternative offering it: their pull secrets are part of its credentials.
+	alternativePods map[string][]*corev1.Pod
+	// originPod declares the reference: its pull secrets are part of the origin's
 	// credentials. It is a pod the insecure declaration of the origin applies to, when the
-	// origin is read over plain HTTP because of a pod declaring it, pod otherwise.
+	// origin is read over plain HTTP because of a pod declaring it.
 	originPod *corev1.Pod
 	next      int
 	// unanswered is the last failure of the candidates tried since the first one that was not
@@ -527,11 +529,16 @@ func (st *mirrorState) originTransports() map[string]bool {
 	return transports
 }
 
+func alternativeKey(c routing.Candidate) string {
+	config, _ := json.Marshal(c.Config)
+	return c.Reference + "\x00" + string(config)
+}
+
 // copySources lists, for every desired reference of im, the candidates it may be read from:
 // the origin, then each ImageAlternative entry covering it, in their order at admission. An
-// origin matching an entry marked unavailable goes last, as at admission. A reference a pod
-// declares is read in the scope of that pod. previous tells whether the origin of each desired
-// reference of the last reconcile was read over plain HTTP.
+// origin matching an entry marked unavailable goes last, as at admission. A reference pods
+// declare takes the ImageAlternatives applying to any of them. previous tells whether the
+// origin of each desired reference of the last reconcile was read over plain HTTP.
 func (r *ImageMirrorReconciler) copySources(ctx context.Context, desired []imagepath.Reference, pods []*corev1.Pod, previous map[string]bool) (map[string]*copySource, error) {
 	var alternatives kuikv1alpha1.ImageAlternativeList
 	if err := r.List(ctx, &alternatives); err != nil {
@@ -540,13 +547,9 @@ func (r *ImageMirrorReconciler) copySources(ctx context.Context, desired []image
 	index := routing.NewIndex(alternatives.Items, nil)
 	everyPod := routing.NewIndex(unscoped(alternatives.Items), nil)
 	unavailable := unavailableEntries(alternatives.Items)
-	declaring := map[string]*corev1.Pod{}
 	everyDeclaring := map[string][]*corev1.Pod{}
 	for _, pod := range pods {
 		for _, c := range containersOf(pod) {
-			if _, ok := declaring[c]; !ok {
-				declaring[c] = pod
-			}
 			everyDeclaring[c] = append(everyDeclaring[c], pod)
 		}
 	}
@@ -555,18 +558,49 @@ func (r *ImageMirrorReconciler) copySources(ctx context.Context, desired []image
 		return nil, err
 	}
 
+	scopes := make([]scope, len(alternatives.Items))
+	offered := make([]*routing.Index, len(alternatives.Items))
+	for i := range alternatives.Items {
+		scopes[i], _ = newScope(&alternatives.Items[i])
+		offered[i] = routing.NewIndex(unscoped(alternatives.Items[i:i+1]), nil)
+	}
+
 	opts := routing.Options{ClusterID: r.clusterID}
 	sources := make(map[string]*copySource, len(desired))
 	for _, ref := range desired {
-		req := routing.Request{Image: ref}
-		pod := declaring[ref.String()]
-		if pod != nil {
-			req.PodLabels = pod.Labels
-			req.NamespaceLabels = namespaceLabels[pod.Namespace]
+		declarers := everyDeclaring[ref.String()]
+		matched := declarers
+		var originPod *corev1.Pod
+		if len(declarers) == 0 {
+			matched = []*corev1.Pod{{}}
+		} else {
+			originPod = declarers[0]
 		}
-		candidates := slices.DeleteFunc(index.Candidates(req, opts).Candidates, func(c routing.Candidate) bool {
-			return c.Resource != nil && marked(unavailable, c)
+		var applying []kuikv1alpha1.ImageAlternative
+		alternativePods := map[string][]*corev1.Pod{}
+		for i, ia := range alternatives.Items {
+			j := slices.IndexFunc(matched, func(p *corev1.Pod) bool { return scopes[i].selects(p, namespaceLabels[p.Namespace]) })
+			if j < 0 {
+				continue
+			}
+			applying = append(applying, ia)
+			for _, c := range offered[i].Candidates(routing.Request{Image: ref}, opts).Candidates {
+				if c.Resource == nil || marked(unavailable, c) {
+					continue
+				}
+				key := alternativeKey(c)
+				if !slices.Contains(alternativePods[key], matched[j]) {
+					alternativePods[key] = append(alternativePods[key], matched[j])
+				}
+			}
+		}
+		merged := routing.NewIndex(unscoped(applying), nil)
+		candidates := slices.DeleteFunc(merged.Candidates(routing.Request{Image: ref}, opts).Candidates, func(c routing.Candidate) bool {
+			return c.Resource != nil && len(alternativePods[alternativeKey(c)]) == 0
 		})
+		if !slices.ContainsFunc(candidates, func(c routing.Candidate) bool { return c.Reference == ref.String() }) {
+			candidates = append(candidates, routing.Candidate{Reference: ref.String()})
+		}
 		// One copy serves every pod declaring the image: the origin is read over plain HTTP when
 		// an ImageAlternative applying to any of them declares it so. A reference no pod declares
 		// any more keeps the transport the previous reconcile read it with while an
@@ -575,9 +609,7 @@ func (r *ImageMirrorReconciler) copySources(ctx context.Context, desired []image
 		// whatever its selectors. Read over plain HTTP for a pod, the origin is read with the pull
 		// secrets of that pod: those of a pod the declaration does not apply to never cross plain
 		// HTTP.
-		originPod := pod
 		if i := slices.IndexFunc(candidates, func(c routing.Candidate) bool { return c.Resource == nil }); i >= 0 {
-			declarers := everyDeclaring[ref.String()]
 			insecure := false
 			for _, p := range declarers {
 				scoped := routing.Request{Image: ref, PodLabels: p.Labels, NamespaceLabels: namespaceLabels[p.Namespace]}
@@ -596,13 +628,15 @@ func (r *ImageMirrorReconciler) copySources(ctx context.Context, desired []image
 		}
 		// At admission an Always alternative comes before the origin; a copy reads the
 		// origin first, unless an entry marked unavailable sent it last.
-		if !demoted(alternatives.Items, unavailable, ref, pod, req.NamespaceLabels) {
+		if !slices.ContainsFunc(matched, func(p *corev1.Pod) bool {
+			return demoted(alternatives.Items, unavailable, ref, p, namespaceLabels[p.Namespace])
+		}) {
 			if i := slices.IndexFunc(candidates, func(c routing.Candidate) bool { return c.Resource == nil }); i > 0 {
 				origin := candidates[i]
 				candidates = slices.Insert(slices.Delete(candidates, i, i+1), 0, origin)
 			}
 		}
-		sources[ref.String()] = &copySource{origin: ref, candidates: candidates, pod: pod, originPod: originPod}
+		sources[ref.String()] = &copySource{origin: ref, candidates: candidates, alternativePods: alternativePods, originPod: originPod}
 	}
 	return sources, nil
 }
@@ -626,12 +660,8 @@ func unavailableEntries(alternatives []kuikv1alpha1.ImageAlternative) *imagepath
 }
 
 // demoted reports whether origin matches an entry marked unavailable of an ImageAlternative
-// applying to pod, the rule that sends the origin last at admission. A reference no pod
-// declares is matched with no labels, as the candidate list is.
+// applying to pod, the rule that sends the origin last at admission.
 func demoted(alternatives []kuikv1alpha1.ImageAlternative, unavailable *imagepath.Trie[string], origin imagepath.Reference, pod *corev1.Pod, namespaceLabels map[string]string) bool {
-	if pod == nil {
-		pod = &corev1.Pod{}
-	}
 	for _, m := range unavailable.Match(origin) {
 		for i := range alternatives {
 			if alternatives[i].Name != m.Value {
@@ -725,11 +755,11 @@ func (c mirrorCopier) Copy(ctx context.Context, ref string) (pacing.CopyOutcome,
 	}
 	defer r.wake(c.name)
 
-	pod := source.pod
-	if candidate.Resource == nil {
-		pod = source.originPod
+	pods := []*corev1.Pod{source.originPod}
+	if candidate.Resource != nil {
+		pods = source.alternativePods[alternativeKey(candidate)]
 	}
-	sourceEndpoint, err := r.sourceEndpoint(ctx, candidate, pod)
+	sourceEndpoint, err := r.sourceEndpoint(ctx, candidate, pods...)
 	if err == nil {
 		_, err = r.registry.CheckCopySource(ctx, sourceEndpoint)
 	}
@@ -972,14 +1002,14 @@ func (st *mirrorState) fail(ref string, failure copyFailure) {
 }
 
 // sourceEndpoint is candidate with the credentials a node would pull it with, then
-// fallbackAuth: its entry's auth, the pull secrets of pod, the most specific fallbackAuth
+// fallbackAuth: its entry's auth, the pull secrets of pods, the most specific fallbackAuth
 // entry, then anonymous.
-func (r *ImageMirrorReconciler) sourceEndpoint(ctx context.Context, candidate routing.Candidate, pod *corev1.Pod) (registry.Endpoint, error) {
+func (r *ImageMirrorReconciler) sourceEndpoint(ctx context.Context, candidate routing.Candidate, pods ...*corev1.Pod) (registry.Endpoint, error) {
 	ref, err := imagepath.Parse(candidate.Reference)
 	if err != nil {
 		return registry.Endpoint{}, err
 	}
-	creds, err := r.sourceResolver.Resolve(ctx, ref, candidate.Config.Auth, pod)
+	creds, err := r.sourceResolver.Resolve(ctx, ref, candidate.Config.Auth, pods...)
 	if err != nil {
 		return registry.Endpoint{}, err
 	}
