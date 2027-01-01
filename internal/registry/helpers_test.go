@@ -50,6 +50,18 @@ func counted(host, operation, result string) float64 {
 
 // httpCounted is kuik_registry_http_requests_total of host under operation, by code.
 func httpCounted(host, operation string) map[string]float64 {
+	return httpCountedBy(host, operation, func(labels map[string]string) string { return labels["code"] })
+}
+
+// httpCountedByRequest is kuik_registry_http_requests_total of host under operation, by request
+// and code, for example "ping 4xx".
+func httpCountedByRequest(host, operation string) map[string]float64 {
+	return httpCountedBy(host, operation, func(labels map[string]string) string {
+		return labels["request"] + " " + labels["code"]
+	})
+}
+
+func httpCountedBy(host, operation string, key func(labels map[string]string) string) map[string]float64 {
 	counts := map[string]float64{}
 	for _, m := range collected(HTTPRequestsTotal) {
 		labels := map[string]string{}
@@ -57,7 +69,7 @@ func httpCounted(host, operation string) map[string]float64 {
 			labels[label.GetName()] = label.GetValue()
 		}
 		if labels["registry"] == host && labels["operation"] == operation {
-			counts[labels["code"]] += m.GetCounter().GetValue()
+			counts[key(labels)] += m.GetCounter().GetValue()
 		}
 	}
 	return counts

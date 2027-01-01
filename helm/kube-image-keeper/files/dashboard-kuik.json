@@ -8850,7 +8850,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "sum without (instance, pod, endpoint, container, service, operation, code) (rate(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__rate_interval]) and on (cluster, instance) kuik_reconcile_failing_items{cluster=\"$cluster\", controller=\"kuik-imagemonitor\"}) * max without (instance, pod, endpoint, container, service) (kuik_registry_request_interval_seconds{cluster=\"$cluster\", registry=~\"$registry\"} > 0)",
+                        "expr": "sum without (instance, pod, endpoint, container, service, operation, request, code) (rate(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__rate_interval]) and on (cluster, instance) kuik_reconcile_failing_items{cluster=\"$cluster\", controller=\"kuik-imagemonitor\"}) * max without (instance, pod, endpoint, container, service) (kuik_registry_request_interval_seconds{cluster=\"$cluster\", registry=~\"$registry\"} > 0)",
                         "instant": false,
                         "legendFormat": "{{registry}}",
                         "range": true
@@ -8970,7 +8970,7 @@
                         "name": "$datasource"
                       },
                       "spec": {
-                        "expr": "sum without (instance, pod, endpoint, container, service, job, code) (rate(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__rate_interval]))",
+                        "expr": "sum without (instance, pod, endpoint, container, service, job, request, code) (rate(kuik_registry_http_requests_total{cluster=\"$cluster\", registry=~\"$registry\"}[$__rate_interval]))",
                         "instant": false,
                         "legendFormat": "{{registry}} {{operation}}",
                         "range": true

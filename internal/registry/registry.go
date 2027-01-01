@@ -33,9 +33,9 @@ var RequestsTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
 // requests a requestInterval spaces, retries and token requests to that host included.
 var HTTPRequestsTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
 	Name: "kuik_registry_http_requests_total",
-	Help: "HTTP requests kuik sent to the host of a source registry, by operation (Check, Copy) and code " +
-		"(2xx, 3xx, 4xx, 429, 5xx, or error when no response came back)",
-}, []string{"registry", "operation", "code"})
+	Help: "HTTP requests kuik sent to the host of a source registry, by operation (Check, Copy), request " +
+		"(ping, manifest, blob, token, other) and code (2xx, 3xx, 4xx, 429, 5xx, or error when no response came back)",
+}, []string{"registry", "operation", "request", "code"})
 
 // RegisterMetrics registers RequestsTotal and HTTPRequestsTotal on registerer. Several
 // readers of one process share the counters, so a registration already done is no error.
