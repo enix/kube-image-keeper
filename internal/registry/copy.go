@@ -180,6 +180,20 @@ func fromSource(err error, srcRef name.Reference) bool {
 	return failed.Host == repo.RegistryStr() && strings.HasPrefix(failed.Path, "/v2/"+repo.RepositoryStr()+"/")
 }
 
+// isDeniedError reports whether err is a registry error carrying the DENIED error code.
+// The distribution spec uses DENIED when requested access to the resource is denied:
+// a quota or a policy, or a credential that may read but not push. kuik cannot tell
+// those apart from the response.
+func isDeniedError(err error) bool {
+	transportErr, ok := errors.AsType[*transport.Error](err)
+	if !ok {
+		return false
+	}
+	return slices.ContainsFunc(transportErr.Errors, func(d transport.Diagnostic) bool {
+		return d.Code == transport.DeniedErrorCode
+	})
+}
+
 // copyFailureReason maps what one request observed to a copy reason, naming the side that
 // failed where both sides can fail the same way.
 func copyFailureReason(err error) kuikv1alpha1.CopyFailureReason {
@@ -187,6 +201,8 @@ func copyFailureReason(err error) kuikv1alpha1.CopyFailureReason {
 	source := errors.As(err, &fromSource)
 	code := TransportStatusCode(err)
 	switch {
+	case code == http.StatusForbidden && !source && isDeniedError(err):
+		return kuikv1alpha1.CopyPushRejected
 	case code == http.StatusUnauthorized || code == http.StatusForbidden:
 		return kuikv1alpha1.CopyUnauthorized
 	case code == http.StatusTooManyRequests:
