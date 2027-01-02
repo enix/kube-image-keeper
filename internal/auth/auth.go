@@ -124,14 +124,14 @@ func (r *Resolver) SetFallbackAuth(entries []FallbackAuthEntry) error {
 }
 
 // Resolve returns the credentials to try for ref, in the order of docs/v3/spec.md, "No auth
-// at all": the entry's auth, the pod's pull secrets, the most specific fallbackAuth entry
-// (never in webhook mode, the node does not hold it), then anonymous. entryAuth and pod may
-// be nil.
+// at all": the entry's auth, the pull secrets of each pod, the most specific fallbackAuth entry
+// (never in webhook mode, the node does not hold it), then anonymous. entryAuth and a pod
+// may be nil.
 //
 // A declared Secret that is missing or malformed is an error, for the consumer to report. A
 // pod's pull secret the API server refuses, or that is missing or malformed, is skipped, as
 // the kubelet does.
-func (r *Resolver) Resolve(ctx context.Context, ref imagepath.Reference, entryAuth *kuikv1alpha1.Auth, pod *corev1.Pod) ([]Credential, error) {
+func (r *Resolver) Resolve(ctx context.Context, ref imagepath.Reference, entryAuth *kuikv1alpha1.Auth, pods ...*corev1.Pod) ([]Credential, error) {
 	var creds []Credential
 
 	if entryAuth != nil {
@@ -142,8 +142,10 @@ func (r *Resolver) Resolve(ctx context.Context, ref imagepath.Reference, entryAu
 		creds = append(creds, c)
 	}
 
-	if c, ok := r.podPullSecrets(ctx, pod); ok {
-		creds = append(creds, c)
+	for _, pod := range pods {
+		if c, ok := r.podPullSecrets(ctx, pod); ok {
+			creds = append(creds, c)
+		}
 	}
 
 	if r.mode == ModeReconciler {

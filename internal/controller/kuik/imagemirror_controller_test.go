@@ -882,6 +882,179 @@ var _ = Describe("ImageMirror Controller", func() {
 			Expect(origin.Requests("", "/manifests/")).To(BeEmpty())
 		})
 
+		Context("with an image declared by two pods an ImageAlternative may select apart", func() {
+			scoped := func(name string, podLabels map[string]string, entries ...kuikv1alpha1.Alternative) {
+				Expect(k8sClient.Create(ctx, &kuikv1alpha1.ImageAlternative{
+					ObjectMeta: metav1.ObjectMeta{Name: name},
+					Spec: kuikv1alpha1.ImageAlternativeSpec{
+						PodSelector:       &metav1.LabelSelector{MatchLabels: podLabels},
+						NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{testLabel: h.name}},
+						Alternatives:      entries,
+					},
+				})).To(Succeed())
+			}
+			declare := func(ns, name string, podLabels map[string]string, image string, secrets ...corev1.LocalObjectReference) {
+				Expect(k8sClient.Create(ctx, &corev1.Pod{
+					ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, Labels: podLabels},
+					Spec: corev1.PodSpec{
+						Containers:       []corev1.Container{{Name: appContainer, Image: image}},
+						ImagePullSecrets: secrets,
+					},
+				})).To(Succeed())
+			}
+			first, second := map[string]string{"group": "first"}, map[string]string{"group": "second"}
+
+			It("reads an ImageAlternative applying to one of the pods only when the origin does not answer", func() {
+				origin, alternative := h.source(), h.source()
+				alternative.Push("acme/app:v1", registrytest.Image())
+				scoped(unique("ia"), second, appEntry(origin), appEntry(alternative))
+				ns, image := h.namespace(), origin.Host()+"/acme/app:v1"
+				declare(ns, "a-"+unique("pod"), first, image)
+				declare(ns, "b-"+unique("pod"), second, image)
+				h.mirror()
+
+				h.fallBack(alternative)
+				h.window()
+
+				Eventually(h.copied(destinationTag(origin, "acme/app"))).Should(Succeed())
+			})
+
+			It("reads the ImageAlternatives of every pod in the order of their names, whichever pod each selects", func() {
+				origin, lacking, holding := h.source(), h.source(), h.source()
+				holding.Push("acme/app:v1", registrytest.Image())
+				scoped("a-"+unique("ia"), second, appEntry(origin), appEntry(lacking))
+				scoped("b-"+unique("ia"), first, appEntry(origin), appEntry(holding))
+				ns, image := h.namespace(), origin.Host()+"/acme/app:v1"
+				declare(ns, "a-"+unique("pod"), first, image)
+				declare(ns, "b-"+unique("pod"), second, image)
+				h.mirror()
+
+				h.fallBack(lacking)
+				h.fallBack(holding)
+				h.window()
+
+				Eventually(h.copied(destinationTag(origin, "acme/app"))).Should(Succeed())
+				Expect(lacking.Requests("", "/manifests/")).NotTo(BeEmpty())
+			})
+
+			It("reads a private alternative with the pull secrets of the pod its ImageAlternative selects", func() {
+				const password, other = "s3cr3t", "other"
+				origin := h.source()
+				private := h.source(registrytest.WithBasicAuth(registryUser, password))
+				private.Push("acme/app:v1", registrytest.Image())
+				scoped(unique("ia"), second, appEntry(origin), appEntry(private))
+				ns, image := h.namespace(), origin.Host()+"/acme/app:v1"
+				declare(ns, "a-"+unique("pod"), first, image, corev1.LocalObjectReference{Name: pullSecret(ns, private.Host(), other)})
+				declare(ns, "b-"+unique("pod"), second, image, corev1.LocalObjectReference{Name: pullSecret(ns, private.Host(), password)})
+				h.mirror()
+
+				h.fallBack(private)
+				h.window()
+
+				Eventually(h.copied(destinationTag(origin, "acme/app"))).Should(Succeed())
+			})
+
+			It("reads a private alternative several ImageAlternatives offer with the pull secrets of a pod each selects", func() {
+				const password = "s3cr3t"
+				origin := h.source()
+				private := h.source(registrytest.WithBasicAuth(registryUser, password))
+				private.Push("acme/app:v1", registrytest.Image())
+				scoped("a-"+unique("ia"), second, appEntry(origin), appEntry(private))
+				scoped("b-"+unique("ia"), first, appEntry(origin), appEntry(private))
+				ns, image := h.namespace(), origin.Host()+"/acme/app:v1"
+				declare(ns, "a-"+unique("pod"), first, image, corev1.LocalObjectReference{Name: pullSecret(ns, private.Host(), password)})
+				declare(ns, "b-"+unique("pod"), second, image)
+				h.mirror()
+
+				h.fallBack(private)
+				h.window()
+
+				Eventually(h.copied(destinationTag(origin, "acme/app"))).Should(Succeed())
+			})
+
+			It("reads an alternative one ImageAlternative offers although another one marks it unavailable", func() {
+				origin, alternative := h.source(), h.source()
+				alternative.Push("acme/app:v1", registrytest.Image())
+				scoped("a-"+unique("ia"), second,
+					kuikv1alpha1.Alternative{RepositoryGroup: origin.Host(), Insecure: true},
+					kuikv1alpha1.Alternative{RepositoryGroup: alternative.Host(), Insecure: true},
+					kuikv1alpha1.Alternative{RepositoryGroup: alternative.Host() + "/acme", Unavailable: true})
+				scoped("b-"+unique("ia"), first, appEntry(origin), appEntry(alternative))
+				ns, image := h.namespace(), origin.Host()+"/acme/app:v1"
+				declare(ns, "a-"+unique("pod"), first, image)
+				declare(ns, "b-"+unique("pod"), second, image)
+				h.mirror()
+
+				h.fallBack(alternative)
+				h.window()
+
+				Eventually(h.copied(destinationTag(origin, "acme/app"))).Should(Succeed())
+			})
+
+			It("reads an alternative over HTTP without the pull secrets of a pod it is offered to over HTTPS only", func() {
+				const password = "s3cr3t"
+				origin := h.source()
+				private := h.source(registrytest.WithBasicAuth(registryUser, password))
+				private.Push("acme/app:v1", registrytest.Image())
+				private.Reset()
+				secure := appEntry(private)
+				secure.Insecure = false
+				scoped("a-"+unique("ia"), first, appEntry(origin), appEntry(private), secure)
+				scoped("b-"+unique("ia"), second, appEntry(origin), secure)
+				ns, image := h.namespace(), origin.Host()+"/acme/app:v1"
+				declare(ns, "a-"+unique("pod"), first, image)
+				declare(ns, "b-"+unique("pod"), second, image, corev1.LocalObjectReference{Name: pullSecret(ns, private.Host(), password)})
+				h.mirror()
+
+				h.fallBack(private)
+				h.window()
+
+				requests := func() []registrytest.Request { return private.Requests("", "") }
+				Eventually(requests).ShouldNot(BeEmpty())
+				Consistently(requests).WithTimeout(200 * time.Millisecond).ShouldNot(ContainElement(HaveField("Authorized", true)))
+			})
+
+			It("still reads an origin an ImageAlternative lists both as unavailable and as an alternative", func() {
+				origin := h.source()
+				origin.Push("acme/app:v1", registrytest.Image())
+				available := kuikv1alpha1.Alternative{Repository: origin.Host() + "/acme/app"}
+				marked := available
+				marked.Unavailable = true
+				scoped(unique("ia"), second, marked, available)
+				ns, image := h.namespace(), origin.Host()+"/acme/app:v1"
+				declare(ns, "a-"+unique("pod"), first, image)
+				declare(ns, "b-"+unique("pod"), second, image)
+				h.mirror()
+
+				h.reconcile()
+				h.window()
+
+				Eventually(h.copied(destinationTag(origin, "acme/app"))).Should(Succeed())
+			})
+
+			It("tries last an origin an entry marked unavailable for one of the pods only matches", func() {
+				origin, alive := h.source(), h.source()
+				origin.Push("acme/app:v1", registrytest.Image())
+				origin.Reset()
+				alive.Push("acme/app:v1", registrytest.Image())
+				marked := appEntry(origin)
+				marked.Unavailable = true
+				scoped(unique("ia"), second, marked, appEntry(alive))
+				ns, image := h.namespace(), origin.Host()+"/acme/app:v1"
+				declare(ns, "a-"+unique("pod"), first, image)
+				declare(ns, "b-"+unique("pod"), second, image)
+				h.mirror()
+
+				for range 2 {
+					h.reconcile()
+					h.window()
+				}
+
+				Eventually(h.copied(destinationTag(origin, "acme/app"))).Should(Succeed())
+				Expect(origin.Requests("", "/manifests/")).To(BeEmpty())
+			})
+		})
+
 		It("spends a copy window of the alternative's host, not the origin's, on a copy that alternative serves", func() {
 			origin, alternative := h.source(), h.source()
 			alternative.Push("acme/app:v1", registrytest.Image())
